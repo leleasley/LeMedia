@@ -173,6 +173,13 @@ model Media {
   // Notification dedupe for the digital_release_sync job (null = not sent yet).
   digitalDiscoveredNotifiedAt DateTime?
   digitalReleaseNotifiedAt    DateTime?
+  /// Last time TMDB was asked for a digital date. Rows TMDB cannot date are retried after a
+  /// cooldown instead of being re-picked every run, which used to deadlock the backfill.
+  digitalReleaseCheckedAt     DateTime?
+  /// "digital" (TMDB type 4) or "physical" (type 5 fallback) — the UI labels them differently.
+  digitalReleaseKind          String?
+  /// ISO 3166-1 country the stored date came from (GB first, then language countries).
+  digitalReleaseRegion        String?
   voteAverage         Float?
   genres              String?   // JSON string array
   keywordIds          String?   // JSON array of TMDB keyword IDs, e.g. "[210024,818]"

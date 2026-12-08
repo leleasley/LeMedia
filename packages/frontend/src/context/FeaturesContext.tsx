@@ -18,6 +18,7 @@ interface Features {
   importedStateLabel?: string | null;
   importedStateColor?: string | null;
   siteName: string;
+  releaseRegion?: string;
   instanceLanguage?: string;
   turnstileSiteKey?: string | null;
   customLinks?: CustomLink[];

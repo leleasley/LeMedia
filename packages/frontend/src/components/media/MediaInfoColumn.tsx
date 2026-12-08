@@ -16,6 +16,7 @@ import type { ButtonState } from '@/utils/resolveButtonState';
 import { Link } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { useFeatures } from '@/context/FeaturesContext';
 import { MessageSquareWarning } from 'lucide-react';
 import { Cloud } from 'lucide-react';
 import api from '@/lib/api';
@@ -73,6 +74,7 @@ export function MediaInfoColumn({
   audioLanguages, subtitleLanguages, libraryLoading, readOnly, userHasRequest, excludedBy,
 }: Readonly<Props>) {
   const { t } = useTranslation();
+  const { features } = useFeatures();
   const { isAdmin } = useAuth();
   const [trailerOpen, setTrailerOpen] = useState(false);
   const enrichment = useMediaEnrichment(type, media.id, !readOnly);
@@ -164,6 +166,8 @@ export function MediaInfoColumn({
           <DigitalStatusPill
             digitalDate={(dbMedia?.digitalReleaseDate || media.digitalRelease) as string}
             theatricalDate={media.release_date as string | undefined}
+            kind={(dbMedia?.digitalReleaseKind as string | undefined) ?? null}
+            region={(dbMedia?.digitalReleaseRegion as string | undefined) ?? null}
           />
         )}
 
@@ -388,11 +392,14 @@ function NetworkBadge({ networks }: Readonly<{ networks?: { name: string; logo_p
 
 /** Status-aware digital pill: "Released" once the digital date has passed, "In Cinemas"
  *  while it's theatrically out but not yet digital, otherwise the upcoming digital date. */
-function DigitalStatusPill({ digitalDate, theatricalDate }: Readonly<{
+function DigitalStatusPill({ digitalDate, theatricalDate, kind, region }: Readonly<{
   digitalDate: string;
   theatricalDate?: string;
+  kind?: string | null;
+  region?: string | null;
 }>) {
   const { t } = useTranslation();
+  const { features } = useFeatures();
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
   const released = new Date(`${digitalDate}T00:00:00`) <= startOfToday;
@@ -416,6 +423,9 @@ function DigitalStatusPill({ digitalDate, theatricalDate }: Readonly<{
     month: 'short',
     day: 'numeric',
   });
+  // Only name the region when the date is not the instance's own (a US fallback on a GB setup).
+  const label = region && features.releaseRegion && region !== features.releaseRegion ? `${formatted} (${region})` : formatted;
+  const isPhysical = kind === 'physical';
 
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -427,7 +437,7 @@ function DigitalStatusPill({ digitalDate, theatricalDate }: Readonly<{
       )}
       <span className={`${pill} bg-sky-500/15 text-sky-300 ring-sky-400/30`}>
         <Download className="w-3.5 h-3.5" />
-        {t('media.digital_release', { date: formatted })}
+        {isPhysical ? t('media.physical_release', { date: label }) : t('media.digital_release', { date: label })}
       </span>
     </div>
   );
@@ -435,6 +445,7 @@ function DigitalStatusPill({ digitalDate, theatricalDate }: Readonly<{
 
 function SeriesStatusPill({ status }: Readonly<{ status: string }>) {
   const { t } = useTranslation();
+  const { features } = useFeatures();
   const key = status.trim().toLowerCase();
 
   // TMDB TV: Returning Series, Ended, Canceled/Cancelled, In Production, Planned, Pilot

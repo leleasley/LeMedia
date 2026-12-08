@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.25.0 (2026-12-08)
+
+### Fixed
+- **The digital-date backfill was deadlocked.** Rows TMDB could not date were never written, so
+  their `updatedAt` never moved and the same 100 were re-checked every day (`synced 0, skipped
+  100`, five days running). A `digitalReleaseCheckedAt` stamp now records the attempt, the queue is
+  ordered by it, and unknowns wait 30 days before a retry. The run processes 300 titles with
+  requested ones first, so the 9,700 undated movies actually get reached.
+- **The calendar and the title page now agree.** The calendar preferred Radarr's `digitalRelease`
+  (often empty, sometimes a day off) while the title page used the locally stored TMDB date; the
+  local date now wins in both.
+- **Physical dates are no longer presented as digital.** When TMDB has no type-4 entry, the type-5
+  fallback is stored with `digitalReleaseKind = physical` and labelled **Physical release**.
+- The region is recorded (`digitalReleaseRegion`) and the date is labelled `(US)` when the instance
+  region (GB) had no entry and a fallback country was used.
+- A corrected date re-arms **both** notifications (discovery was not reset before), and the
+  release-day catch-up window is 7 days instead of 2.
+
+### New
+- **Digital-date notifications cover library titles, not just requests.** A movie held in Radarr
+  (or requested) alerts on the date being found and on release day; admins are included as
+  recipients so titles nobody requested still reach the owner. Push/in-app copy says when the
+  title is already in your library, and the date carries the region when it is a fallback.
+- `/api/app/features` exposes `releaseRegion` so the UI can label region fallbacks.
+
 ## 0.24.6 (2026-11-20)
 
 ### Fixed

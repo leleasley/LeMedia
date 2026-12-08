@@ -150,10 +150,19 @@ export async function extractContentRating(details: TmdbMovie | TmdbTv): Promise
 const DIGITAL_RELEASE_TYPE = 4;
 const PHYSICAL_RELEASE_TYPE = 5;
 
-/** Extract the digital release date (YYYY-MM-DD) from movie details' release_dates, honouring
- *  the instance-language country priority. Falls back to the physical release date when no
- *  digital entry exists yet. Returns null when TMDB knows neither. */
-export async function extractDigitalRelease(details: TmdbMovie): Promise<string | null> {
+export interface DigitalReleaseInfo {
+  /** YYYY-MM-DD. */
+  date: string;
+  /** TMDB type 4 for a real digital date, type 5 when it is the physical fallback. */
+  kind: 'digital' | 'physical';
+  /** Country the date came from — the UI shows it when it is not the instance region. */
+  region: string;
+}
+
+/** Digital release date from movie details' release_dates, honouring the instance region first.
+ *  Falls back to the physical release date and says so (`kind`), instead of silently presenting
+ *  a Blu-ray date as a digital one. Region is returned so the UI can label a US fallback. */
+export async function extractDigitalRelease(details: TmdbMovie): Promise<DigitalReleaseInfo | null> {
   await getInstanceLanguages();
   const results = details.release_dates?.results;
   if (!results?.length) return null;
@@ -161,17 +170,21 @@ export async function extractDigitalRelease(details: TmdbMovie): Promise<string 
   // instance) wins over the language-derived country list (en → US), which would otherwise
   // report US dates to a UK audience.
   const countries = [...new Set([getReleaseRegion(), ...getRatingCountries()])];
-  const pick = (type: number): string | null => {
+  const pick = (type: number): { date: string; region: string } | null => {
     for (const country of countries) {
       const earliest = results
         .find((r) => r.iso_3166_1 === country)?.release_dates
         ?.filter((rd) => rd.type === type && rd.release_date)
         .sort((a, b) => a.release_date.localeCompare(b.release_date))[0];
-      if (earliest) return earliest.release_date.slice(0, 10);
+      if (earliest) return { date: earliest.release_date.slice(0, 10), region: country };
     }
     return null;
   };
-  return pick(DIGITAL_RELEASE_TYPE) ?? pick(PHYSICAL_RELEASE_TYPE);
+  const digital = pick(DIGITAL_RELEASE_TYPE);
+  if (digital) return { ...digital, kind: 'digital' };
+  const physical = pick(PHYSICAL_RELEASE_TYPE);
+  if (physical) return { ...physical, kind: 'physical' };
+  return null;
 }
 
 /** Region used for release dates and "where to watch" (ISO 3166-1, e.g. GB). */

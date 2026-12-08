@@ -76,6 +76,10 @@ export interface Media {
   backdropPath: string | null;
   releaseDate: string | null;
   digitalReleaseDate: string | null;
+  /** "digital" or "physical" (TMDB type 5 fallback, labelled as such). */
+  digitalReleaseKind?: string | null;
+  /** ISO country the date came from; shown when it is not the instance region. */
+  digitalReleaseRegion?: string | null;
   voteAverage: number | null;
   genres: string | null;
   statusCategory: MediaStateCategory;

@@ -1976,5 +1976,6 @@
   "media.zurg_remove_season_desc": "Season {{n}} is unmonitored and its downloaded files are deleted from Sonarr. Anything in Zurg is untouched.",
   "media.zurg_remove_season_confirm": "Remove from Sonarr",
   "media.zurg_remove_season_done": "Season {{n}} removed from Sonarr",
-  "media.zurg_remove_season_failed": "Could not remove that season"
+  "media.zurg_remove_season_failed": "Could not remove that season",
+  "media.physical_release": "Physical release: {{date}}"
 }

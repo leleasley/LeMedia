@@ -104,10 +104,15 @@ export async function trackKeywordsFromDetails(
 ): Promise<void> {
   const keywords = extractKeywords(details);
   const contentRating = await extractContentRating(details);
-  const digitalReleaseDate = mediaType === 'movie'
+  const digitalRelease = mediaType === 'movie'
     ? await extractDigitalRelease(details as TmdbMovie).catch(() => null)
     : null;
-  const digitalDateUpdate = digitalReleaseDate ? { digitalReleaseDate } : {};
+  const digitalDateUpdate = digitalRelease ? {
+    digitalReleaseDate: digitalRelease.date,
+    digitalReleaseKind: digitalRelease.kind,
+    digitalReleaseRegion: digitalRelease.region,
+    digitalReleaseCheckedAt: new Date(),
+  } : {};
 
   for (const kw of keywords) {
     const autoTag = AUTO_NSFW_KEYWORDS.has(kw.name.toLowerCase()) ? 'nsfw' : undefined;

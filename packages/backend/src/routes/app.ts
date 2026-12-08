@@ -12,6 +12,7 @@ import { getHomepageLayout } from './admin/homepage.js';
 import { isResetEnabled } from '../services/passwordReset.js';
 
 import { APP_VERSION, compareVersions, versionFromTag } from '../utils/version.js';
+import { getReleaseRegion } from '../services/tmdb.js';
 import { updateStatus } from '../services/githubIntegration.js';
 
 const AVATAR_HOSTS = ['googleusercontent.com', 'githubusercontent.com', 'discordapp.com', 'discordapp.net', 'plex.tv'];
@@ -183,6 +184,8 @@ export async function appRoutes(app: FastifyInstance) {
       requestsEnabled: settings?.requestsEnabled ?? true,
       calendarEnabled: settings?.calendarEnabled ?? true,
       siteName: settings?.siteName ?? 'LeMedia',
+      // Region the digital dates / where-to-watch are resolved for (RELEASE_REGION).
+      releaseRegion: getReleaseRegion(),
       nsfwBlurEnabled: settings?.nsfwBlurEnabled ?? true,
       passwordResetEnabled,
       // Public Turnstile site key (safe to expose — it's the public half). Null when

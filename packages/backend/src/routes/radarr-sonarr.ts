@@ -225,7 +225,9 @@ export async function radarrSonarrRoutes(app: FastifyInstance) {
 
       const items = [
         ...movieItems.map((m) => {
-          const digitalDate = m.digitalRelease || dbDigital.get(m.tmdbId);
+          // The locally stored TMDB date wins: it is region-aware and matches the title page,
+          // whereas Radarr's digitalRelease is often empty and can differ by a day.
+          const digitalDate = dbDigital.get(m.tmdbId) ?? m.digitalRelease;
           return {
             type: 'movie' as const,
             title: m.title,
