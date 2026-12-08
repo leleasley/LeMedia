@@ -59,9 +59,9 @@
 ## 0.24.3 (2026-11-19)
 
 ### Fixed
-- **Season folders Zurg lists but leaves empty are shown, not hidden.** Phineas and Ferb, for
-  example, has `Season 1`–`Season 4` in Zurg with no files inside them; the inventory now lists
-  those seasons as **no files listed** instead of reporting nothing at all.
+- **Season folders Zurg lists but leaves empty are shown, not hidden.** A series can have season
+  folders in Zurg with no files inside them; the inventory now lists those seasons as **no files
+  listed** instead of reporting nothing at all.
 - **Seasons Sonarr does not have at all are offered for adding even when Zurg lists no files for
   them.** Marking them monitored is what lets an acquisition source pick them up — including zurg's
   own *arr fetch, which reads missing items from Sonarr/Radarr. Seasons Sonarr has only partly are
@@ -240,12 +240,12 @@
 ## 0.16.0 (2026-11-17)
 
 ### New
-- **Link a title to the Sonarr series it really is.** TMDB and TVDB disagree about some shows —
-  *Top Boy* is TMDB 93544 (2019, 3 seasons) but TVDB 253138 (2011, 5 seasons), so Sonarr's
-  `tmdb:93544` lookup returns nothing and every request for the newer entry failed forever. An
-  admin now gets **Link to Sonarr** on a TV title page: search Sonarr, pick the series, and the
-  stored TVDB id drives dispatch, the season explorer (TVDB numbering) and sync. The link can be
-  removed from the same dialog.
+- **Link a title to the Sonarr series it really is.** TMDB and TVDB sometimes disagree about a
+  show — a revival can be a separate TMDB title while TVDB keeps one series — so Sonarr's TMDB
+  lookup returns nothing and every request for the newer entry fails. An admin now gets **Link to
+  Sonarr** on a TV title page: search Sonarr, pick the series, and the stored TVDB id drives
+  dispatch, the season explorer (TVDB numbering) and sync. The link can be removed from the same
+  dialog.
 - The picker flags the TMDB mismatch explicitly instead of hiding it, and marks series already in
   the library. Sync keeps honouring the link when Sonarr reports the sibling TMDB id, so a linked
   title still turns AVAILABLE instead of staying "missing".
