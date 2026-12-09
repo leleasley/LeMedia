@@ -10,6 +10,7 @@ import Switch from '@/components/ui/Switch';
 const BUILTIN_ENDPOINTS: Record<string, string> = {
   hero: 'TMDB Trending → Hero carousel',
   recently_added: 'GET /media/recent',
+  coming_to_digital: 'GET /media/digital-upcoming',
   trending: 'GET /tmdb/trending',
   popular_movies: 'GET /tmdb/movies/popular',
   popular_tv: 'GET /tmdb/tv/popular',

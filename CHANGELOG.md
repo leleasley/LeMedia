@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.26.1 (2026-12-09)
+
+### Fixed
+- **The "Coming to digital" row reaches existing homepages.** It was only in the built-in default
+  layout, so instances that had already saved a layout never showed it. It is now merged into
+  stored layouts like the other built-in rows (and can be reordered or switched off in
+  Admin → Homepage).
+
 ## 0.26.0 (2026-12-09)
 
 ### New

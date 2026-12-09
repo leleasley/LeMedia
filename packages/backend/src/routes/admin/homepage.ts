@@ -15,6 +15,7 @@ export function getDefaultLayout() {
   return [
     { id: 'hero', type: 'builtin', enabled: true, title: 'Hero', builtinKey: 'hero' },
     { id: 'recently_added', type: 'builtin', enabled: true, title: 'home.recently_added', builtinKey: 'recently_added' },
+    { id: 'coming_to_digital', type: 'builtin', enabled: true, title: 'home.coming_to_digital', builtinKey: 'coming_to_digital' },
     { id: 'trending', type: 'builtin', enabled: true, title: 'home.trending_week', builtinKey: 'trending', size: 'large' },
     { id: 'popular_movies', type: 'builtin', enabled: true, title: 'home.popular_movies', builtinKey: 'popular_movies' },
     { id: 'popular_tv', type: 'builtin', enabled: true, title: 'home.popular_series', builtinKey: 'popular_tv' },
