@@ -30,6 +30,7 @@ import {
   Boxes,
   Radar,
   ListPlus,
+  HeartPulse,
 } from 'lucide-react';
 
 /** Service page a tab needs. Tabs without one are always shown; the rest appear only when the
@@ -150,6 +151,7 @@ export const ADMIN_GROUPS: AdminGroupDef[] = [
       { id: 'backups', label: 'admin.tab.backups', icon: Archive },
       { id: 'import', label: 'admin.tab.import', icon: DownloadCloud },
       { id: 'jobs', label: 'admin.tab.jobs', icon: RefreshCw },
+      { id: 'health', label: 'admin.tab.health', icon: HeartPulse },
       { id: 'logs', label: 'admin.tab.logs', icon: ScrollText },
       { id: 'danger', label: 'admin.tab.danger', icon: AlertTriangle },
     ],

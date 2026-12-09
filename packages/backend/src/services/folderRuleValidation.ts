@@ -95,6 +95,7 @@ async function validateCondition(condition: unknown, getQualityLabels: () => Pro
   if (!condition || typeof condition !== 'object') return 'each condition must be an object';
   const { field, operator, value } = condition as { field?: unknown; operator?: unknown; value?: unknown };
   if (!isRuleOperator(operator)) return `unknown operator "${String(operator)}"`;
+  if (typeof field !== 'string') return 'condition field must be a string';
   if (typeof value !== 'string' || value.trim() === '') return `condition value for "${String(field)}" must be a non-empty string`;
 
   // Reject dead criterion/value references before persisting a rule that can never match.

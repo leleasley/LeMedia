@@ -22,6 +22,7 @@ import { BlacklistTab } from './admin/BlacklistTab';
 import { NotificationsTab } from './admin/NotificationsTab';
 import { JobsTab } from './admin/JobsTab';
 import { LogsTab } from './admin/LogsTab';
+import { HealthTab } from './admin/HealthTab';
 import { IssuesTab } from './admin/IssuesTab';
 import { RolesTab } from './admin/RolesTab';
 import { HomepageTab } from './admin/HomepageTab';
@@ -116,6 +117,7 @@ export default function AdminPage() {
       {activeTab === 'notifications' && <NotificationsTab />}
       {activeTab === 'jobs' && <JobsTab />}
       {activeTab === 'logs' && <LogsTab />}
+      {activeTab === 'health' && <HealthTab />}
       {activeTab === 'backups' && <BackupsTab />}
       {activeTab === 'import' && <ImportTab />}
       {activeTab === 'danger' && <DangerTab />}

@@ -18,11 +18,15 @@ export interface SyncResult {
  *  Read this BEFORE promoting the media: the promotion cascade flips exactly those rows to
  *  `available`, so asking afterwards returns nobody and every channel goes quiet. */
 export async function findAvailabilityRecipients(mediaId: number): Promise<number[]> {
-  const requests = await prisma.mediaRequest.findMany({
-    where: { mediaId, status: { in: [...COMPLETABLE_REQUEST_STATUSES] } },
-    select: { userId: true },
-  });
-  return [...new Set(requests.map((r) => r.userId))];
+  const [requests, follows] = await Promise.all([
+    prisma.mediaRequest.findMany({
+      where: { mediaId, status: { in: [...COMPLETABLE_REQUEST_STATUSES] } },
+      select: { userId: true },
+    }),
+    prisma.mediaFollow.findMany({ where: { mediaId }, select: { userId: true } }),
+  ]);
+  // Requesters and "notify me" followers both want the availability alert.
+  return [...new Set([...requests.map((r) => r.userId), ...follows.map((f) => f.userId)])];
 }
 
 // ---------------------------------------------------------------------------

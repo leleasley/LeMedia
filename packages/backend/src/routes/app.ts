@@ -185,7 +185,7 @@ export async function appRoutes(app: FastifyInstance) {
       calendarEnabled: settings?.calendarEnabled ?? true,
       siteName: settings?.siteName ?? 'LeMedia',
       // Region the digital dates / where-to-watch are resolved for (RELEASE_REGION).
-      releaseRegion: getReleaseRegion(),
+      releaseRegion: await getReleaseRegion(),
       nsfwBlurEnabled: settings?.nsfwBlurEnabled ?? true,
       passwordResetEnabled,
       // Public Turnstile site key (safe to expose — it's the public half). Null when

@@ -32,6 +32,7 @@ import { arrAdminRoutes } from './arr.js';
 import { seriesLinkRoutes } from './seriesLink.js';
 import { dmmAdminRoutes } from './dmm.js';
 import { navRoutes } from './nav.js';
+import { opsAdminRoutes } from './ops.js';
 import { logEvent } from '../../utils/logEvent.js';
 
 export async function adminRoutes(app: FastifyInstance) {
@@ -66,6 +67,7 @@ export async function adminRoutes(app: FastifyInstance) {
   await seriesLinkRoutes(app);
   await dmmAdminRoutes(app);
   await navRoutes(app);
+  await opsAdminRoutes(app);
   await issuesAdminRoutes(app);
   await feedbackRoutes(app);
 

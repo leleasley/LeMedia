@@ -4,6 +4,7 @@ import { Play, Trash2, Download, Ticket, Repeat, CheckCircle2, XCircle, Calendar
 import { PluginSlot } from '@/plugins/PluginSlot';
 import ActionButton from '@/components/ActionButton';
 import ShareButton from '@/components/media/ShareButton';
+import { FollowButton } from '@/components/media/FollowButton';
 import { MediaMetaBar } from '@/components/media/MediaMetaBar';
 import { RatingsStrip, WhereToWatch, useMediaEnrichment } from './MediaEnrichment';
 import { QualityPicker } from '@/components/media/QualityPicker';
@@ -297,6 +298,7 @@ export function MediaInfoColumn({
                 {t('media.report_issue', 'Report an issue')}
               </button>
             )}
+            {!readOnly && <FollowButton tmdbId={Number(media.id)} />}
             {!readOnly && <ShareButton tmdbId={media.id} mediaType={type} title={title} />}
             {!readOnly && isAdmin && type === 'tv' && onLinkSeries && (
               <button

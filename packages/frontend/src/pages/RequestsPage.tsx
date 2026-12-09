@@ -14,6 +14,7 @@ import {
   CalendarClock,
   Trash2,
   Settings2,
+  History,
   X,
   Save,
   Eraser,
@@ -34,6 +35,7 @@ import { parseRequestSeasons } from '@/utils/requestSeasons';
 import { groupRequests, sortRequestsBySeason } from '@/utils/requestGroups';
 import { useExpandableRequestCard } from '@/hooks/useExpandableRequestCard';
 import { Spinner } from '@/components/Spinner';
+import { RequestTimelineModal } from '@/components/requests/RequestTimelineModal';
 
 const STATUS_CONFIG: Record<string, { labelKey: string; icon: typeof Clock; color: string; bg: string; dot: string }> = {
   pending: { labelKey: 'pending', icon: Clock, color: 'text-ndp-warning', bg: 'bg-ndp-warning', dot: 'bg-ndp-warning' },
@@ -76,6 +78,7 @@ export default function RequestsPage() {
   const [requests, setRequests] = useState<MediaRequest[]>([]);
   const [expandedGroupId, setExpandedGroupId] = useState<string | null>(null);
   const [stats, setStats] = useState<RequestStats | null>(null);
+  const [quota, setQuota] = useState<{ limit: number; used: number; remaining: number | null } | null>(null);
   const [loading, setLoading] = useState(true);
   const [filtering, setFiltering] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -107,6 +110,7 @@ export default function RequestsPage() {
 
   useEffect(() => {
     api.get('/requests/stats').then(({ data }) => setStats(data)).catch(() => {});
+    api.get('/requests/quota').then(({ data }) => setQuota(data)).catch(() => {});
     api.get('/app/quality-options').then(({ data }) => setQualityOptions(data)).catch(() => {});
     if (canAccessAdmin) api.get('/admin/users').then(({ data }) => setUsers(data.map((u: { id: number; displayName: string; email: string }) => ({ id: u.id, displayName: u.displayName || u.email })))).catch(() => {});
   }, [canAccessAdmin]);
@@ -207,7 +211,14 @@ export default function RequestsPage() {
       {/* Header + filter tabs */}
       <div className="mb-8">
         <div className="flex items-center justify-between mb-4">
-          <h1 className="font-display-title text-4xl text-ndp-text">{t('requests.title')}</h1>
+          <div className="flex items-center gap-3">
+            <h1 className="font-display-title text-4xl text-ndp-text">{t('requests.title')}</h1>
+            {quota && quota.limit > 0 && quota.remaining !== null && (
+              <span className={clsx('text-xs font-semibold px-2.5 py-1 rounded-lg', quota.remaining > 0 ? 'bg-white/5 text-ndp-text-muted' : 'bg-ndp-danger/15 text-ndp-danger')}>
+                {t('requests.quota_left', '{{remaining}} of {{limit}} left today', { remaining: quota.remaining, limit: quota.limit })}
+              </span>
+            )}
+          </div>
           {hasPermission('admin.danger') && stats && (stats.available > 0 || stats.approved > 0 || stats.declined > 0 || stats.deleted > 0) && (
             <button
               onClick={() => { setShowCleanup(true); setCleanupActions({}); setCleanupResult(null); }}
@@ -548,6 +559,7 @@ function RequestCardInner({
   const { t } = useTranslation();
   const [selectedQuality, setSelectedQuality] = useState<number | undefined>(req.qualityOptionId ?? undefined);
   const [showSettings, setShowSettings] = useState(false);
+  const [showTimeline, setShowTimeline] = useState(false);
   const settingsModal = useModal({ open: showSettings, onClose: () => setShowSettings(false) });
   useEffect(() => {
     if (!showSettings) return;
@@ -712,6 +724,14 @@ function RequestCardInner({
               </div>
             )}
 
+            {/* History button, visible on hover, top-left of poster */}
+            <button
+              onClick={(e) => { e.preventDefault(); e.stopPropagation(); setShowTimeline(true); }}
+              className="pointer-events-auto absolute top-1.5 left-1.5 p-1 rounded-lg bg-black/60 text-white/40 hover:text-white hover:bg-white/20 transition-colors opacity-0 group-hover:opacity-100 z-20"
+              title={t('requests.timeline_title', 'Request history')}
+            >
+              <History className="w-3.5 h-3.5" />
+            </button>
             {/* Delete button, visible on hover, top-right of poster */}
             <button
               onClick={(e) => { e.preventDefault(); e.stopPropagation(); onDelete(req.id); }}
@@ -779,6 +799,16 @@ function RequestCardInner({
             </button>
           )}
         </div>
+      )}
+
+      {showTimeline && (
+        <RequestTimelineModal
+          requestId={req.id}
+          title={req.media?.title || t('requests.unknown_media')}
+          canApprove={canApprove}
+          onClose={() => setShowTimeline(false)}
+          onChanged={() => { setShowTimeline(false); }}
+        />
       )}
 
       {/* Settings modal */}

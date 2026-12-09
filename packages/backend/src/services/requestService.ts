@@ -439,7 +439,8 @@ export type CreateRequestResult =
   | { ok: false; status: 403; code: 'QUALITY_NOT_ALLOWED'; error: string }
   | { ok: false; status: 400; code: 'UNKNOWN_CRITERION_VALUE'; error: string }
   | { ok: false; status: 400; code: 'CRITERION_CONFLICT'; error: string }
-  | { ok: false; status: 403; code: 'REQUESTS_DISABLED'; error: string };
+  | { ok: false; status: 403; code: 'REQUESTS_DISABLED'; error: string }
+  | { ok: false; status: 429; code: 'QUOTA_REACHED'; error: string };
 
 export interface CreateRequestInput {
   userId: number;
@@ -469,6 +470,20 @@ export async function createUserRequest(input: CreateRequestInput): Promise<Crea
   });
   if (!user) {
     return { ok: false, status: 400, code: 'INVALID_INPUT', error: `User ${input.userId} not found` };
+  }
+
+  // Daily quota (non-admins only). Checked before anything is written so the refusal is clean.
+  if (user.role !== 'admin') {
+    const quota = (await getAppSettings())?.requestQuotaPerDay ?? 0;
+    if (quota > 0) {
+      const since = new Date(Date.now() - 86400_000);
+      const used = await prisma.mediaRequest.count({
+        where: { userId: user.id, createdAt: { gte: since }, status: { notIn: ['declined', 'deleted'] } },
+      });
+      if (used >= quota) {
+        return { ok: false, status: 429, code: 'QUOTA_REACHED', error: `Daily request limit reached (${quota} per 24 hours). Try again later.` };
+      }
+    }
   }
 
   // `requestsEnabled` used to live in the frontend alone — the nav entry and the route were

@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.26.0 (2026-12-09)
+
+### New
+- **Release region is a setting.** Admin → Features → Release region picks the country used for
+  digital release dates and "where to watch". `RELEASE_REGION` still works as the fallback, and the
+  value is exposed through `/api/app/features`.
+- **Digital dates are visible everywhere.** Movie cards show a small calendar badge for an upcoming
+  digital date, and a **Coming to digital** row on the homepage lists dated titles that are
+  requested or in the library, soonest first.
+- **Request history and retry.** Each request card has a history panel (requested → approved →
+  sent → available, with times) and failed requests can be retried from there without waiting for
+  the scheduler.
+- **Daily request limits.** Admin → Features sets how many requests a non-admin may make per 24
+  hours (0 = unlimited, admins exempt). The requests page shows "N of M left today" and the API
+  refuses over-quota requests with a clear message.
+- **Notify me, without requesting.** A follow button on any title subscribes you to its availability
+  and digital-date notifications; no request is created and it is per user.
+- **Episode-level Zurg inventory.** Expanding a season in the Zurg inventory lists the episode
+  numbers Zurg holds and how many are missing from Sonarr, with the add-season action inline.
+- **Deletion log.** Removing a title from Zurg or the *arrs is recorded (who, what, which scope) and
+  shown in Admin → Health → Recent deletions.
+- **One health page.** Admin → Health collects digital-date coverage, background jobs with a
+  *Run now* button, list totals, the Zurg DAV response time and recent deletions.
+- **Instant library updates.** A new authenticated `POST /api/webhooks/library` triggers a
+  debounced library scan, so a media server or zurg mount change is reflected immediately instead of
+  on the next 30-minute poll.
+
+### Fixed
+- `getReleaseRegion` now reads the setting (cached for five minutes) instead of only the environment
+  variable, so changing the country takes effect without a restart.
+- Typecheck fixes in the media-server catalogue import (SQLite does not support `skipDuplicates`),
+  the Zurg watcher's TVDB field, folder-rule validation and the exclusion lookup.
+
 ## 0.25.0 (2026-12-08)
 
 ### Fixed

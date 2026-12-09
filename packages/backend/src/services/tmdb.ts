@@ -169,7 +169,7 @@ export async function extractDigitalRelease(details: TmdbMovie): Promise<Digital
   // Release dates are regional: the viewer's region (RELEASE_REGION, default GB for this
   // instance) wins over the language-derived country list (en → US), which would otherwise
   // report US dates to a UK audience.
-  const countries = [...new Set([getReleaseRegion(), ...getRatingCountries()])];
+  const countries = [...new Set([await getReleaseRegion(), ...getRatingCountries()])];
   const pick = (type: number): { date: string; region: string } | null => {
     for (const country of countries) {
       const earliest = results
@@ -187,10 +187,20 @@ export async function extractDigitalRelease(details: TmdbMovie): Promise<Digital
   return null;
 }
 
-/** Region used for release dates and "where to watch" (ISO 3166-1, e.g. GB). */
-export function getReleaseRegion(): string {
-  const r = (process.env.RELEASE_REGION || 'GB').trim().toUpperCase();
-  return /^[A-Z]{2}$/.test(r) ? r : 'GB';
+/** Region used for release dates and "where to watch" (ISO 3166-1, e.g. GB).
+ *  Admin → Features can override it; RELEASE_REGION stays as the env fallback. Cached 5 min. */
+let _regionCache: { value: string; at: number } | null = null;
+export async function getReleaseRegion(): Promise<string> {
+  if (_regionCache && Date.now() - _regionCache.at < 300_000) return _regionCache.value;
+  const settings = await getAppSettings().catch(() => null);
+  const raw = (settings?.releaseRegion || process.env.RELEASE_REGION || 'GB').trim().toUpperCase();
+  const value = /^[A-Z]{2}$/.test(raw) ? raw : 'GB';
+  _regionCache = { value, at: Date.now() };
+  return value;
+}
+/** Call after the region setting changes. */
+export function invalidateReleaseRegion(): void {
+  _regionCache = null;
 }
 
 export interface MovieWatchOptions {
@@ -200,10 +210,11 @@ export interface MovieWatchOptions {
 }
 
 /** Where a movie can be watched in a region (TMDB / JustWatch data), provider names only. */
-export async function getMovieWatchOptions(tmdbId: number, region = getReleaseRegion()): Promise<MovieWatchOptions | null> {
-  return cachedRequest(`movie-watch:v1:${tmdbId}:${region}`, async () => {
+export async function getMovieWatchOptions(tmdbId: number, region?: string): Promise<MovieWatchOptions | null> {
+  const cc = region ?? await getReleaseRegion();
+  return cachedRequest(`movie-watch:v1:${tmdbId}:${cc}`, async () => {
     const { data } = await getTmdbApi().get(`/movie/${tmdbId}/watch/providers`);
-    const entry = (data?.results ?? {})[region] as Record<string, { provider_name: string; display_priority?: number }[]> | undefined;
+    const entry = (data?.results ?? {})[cc] as Record<string, { provider_name: string; display_priority?: number }[]> | undefined;
     if (!entry) return null;
     const names = (list?: { provider_name: string; display_priority?: number }[]) =>
       [...(list ?? [])].sort((a, b) => (a.display_priority ?? 99) - (b.display_priority ?? 99)).map((p) => p.provider_name);

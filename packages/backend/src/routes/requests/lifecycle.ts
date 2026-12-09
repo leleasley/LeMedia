@@ -104,6 +104,62 @@ export async function requestLifecycleRoutes(app: FastifyInstance) {
     return reply.send(updated);
   });
 
+  // Timeline for the request card: what happened and when. Times are exact where the record
+  // has them (created, available); approval is inferred from the last status change.
+  app.get('/:id/timeline', async (request, reply) => {
+    const id = parseId((request.params as { id: string }).id);
+    if (!id) return reply.status(400).send({ error: 'Invalid ID' });
+    const req = await prisma.mediaRequest.findUnique({ where: { id }, include: { media: true } });
+    if (!req) return reply.status(404).send({ error: 'Request not found' });
+    if ((request as { ownerScoped?: boolean }).ownerScoped && req.userId !== request.user.id) {
+      return reply.status(403).send({ error: 'Unauthorized' });
+    }
+
+    const steps: { key: string; at: string | null; approximate?: boolean }[] = [
+      { key: 'requested', at: req.createdAt.toISOString() },
+    ];
+    if (req.status === 'declined') {
+      steps.push({ key: 'declined', at: req.updatedAt.toISOString() });
+    } else if (req.status !== 'pending') {
+      steps.push({ key: 'approved', at: req.approvedById ? req.updatedAt.toISOString() : null, approximate: true });
+      if (req.targetDmmServiceId != null || req.media.serviceId != null) {
+        steps.push({ key: 'sent', at: null });
+      }
+      if (req.media.statusCategory === 'AVAILABLE') {
+        steps.push({ key: 'available', at: req.media.availableAt?.toISOString() ?? null });
+      }
+    }
+    return { status: req.status, steps };
+  });
+
+  // Retry a failed request without waiting for the scheduler.
+  app.post('/:id/retry', async (request, reply) => {
+    const id = parseId((request.params as { id: string }).id);
+    if (!id) return reply.status(400).send({ error: 'Invalid ID' });
+    const req = await prisma.mediaRequest.findUnique({
+      where: { id },
+      include: { media: true, user: { select: { displayName: true, email: true } }, criteria: { select: { valueId: true } } },
+    });
+    if (!req) return reply.status(404).send({ error: 'Request not found' });
+    if (req.status !== 'failed') return reply.status(400).send({ error: 'Only failed requests can be retried' });
+
+    const seasons = req.seasons ? (JSON.parse(req.seasons) as number[]) : undefined;
+    const tagName = req.user.displayName || req.user.email || `user-${req.userId}`;
+    const outcome = await sendToService(
+      req.media, req.mediaType, tagName, req.userId, seasons, req.qualityOptionId ?? undefined,
+      req.rootFolder, req.criteria.map((c) => c.valueId), req.seasonNumbering, req.targetDmmServiceId,
+    );
+    if (outcome !== 'sent') {
+      return reply.status(502).send({ error: outcome === 'conflict' ? 'CONFLICT' : 'The service still refused the request' });
+    }
+    await transitionRequestStatus(
+      { requestId: id, from: 'failed', to: 'approved', why: 'manual-retry' },
+      () => prisma.mediaRequest.update({ where: { id }, data: { status: 'approved' } }),
+      request.log,
+    );
+    return { ok: true };
+  });
+
   app.post('/:id/decline', {
     schema: { params: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } } },
   }, async (request, reply) => {

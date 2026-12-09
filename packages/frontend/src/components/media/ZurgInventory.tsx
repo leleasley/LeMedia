@@ -44,6 +44,7 @@ export function ZurgInventory({ tmdbId, sonarrSeasons, onRequestSeasons, request
   const [seasons, setSeasons] = useState<ZurgSeason[] | null>(null);
   const [path, setPath] = useState<string | null>(null);
   const [removeSeason, setRemoveSeason] = useState<number | null>(null);
+  const [expandedSeason, setExpandedSeason] = useState<number | null>(null);
   const [removing, setRemoving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -151,7 +152,8 @@ export function ZurgInventory({ tmdbId, sonarrSeasons, onRequestSeasons, request
 
       <div className="rounded-xl ring-1 ring-inset ring-white/[0.06] divide-y divide-white/[0.06] bg-ndp-surface">
         {rows.map((row) => (
-          <div key={row.season} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
+          <div key={row.season} className="px-4 py-2.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 cursor-pointer" onClick={() => setExpandedSeason(expandedSeason === row.season ? null : row.season)}>
             <span className="text-sm font-medium text-ndp-text w-24 shrink-0">
               {row.season === 0 ? t('media.zurg_specials', 'Specials') : t('media.season_n', 'Season {{n}}', { n: row.season })}
             </span>
@@ -182,16 +184,47 @@ export function ZurgInventory({ tmdbId, sonarrSeasons, onRequestSeasons, request
                 {t('media.zurg_state_complete', 'in Sonarr')}
               </span>
             )}
+            {row.zurgCount > 0 && (
+              <span className="text-[11px] text-ndp-text-dim">{expandedSeason === row.season ? '▾' : '▸'}</span>
+            )}
             {!readOnly && sonarrSeriesId && row.season > 0 && row.state !== 'absent' && (
               <button
                 type="button"
-                onClick={() => setRemoveSeason(row.season)}
+                onClick={(e) => { e.stopPropagation(); setRemoveSeason(row.season); }}
                 title={t('media.zurg_remove_season', 'Remove season {{n}} from Sonarr', { n: row.season })}
                 aria-label={t('media.zurg_remove_season', 'Remove season {{n}} from Sonarr', { n: row.season })}
                 className="w-8 h-8 flex items-center justify-center rounded-lg text-ndp-text-muted hover:text-ndp-danger hover:bg-ndp-danger/10 transition-colors flex-shrink-0"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
+            )}
+            </div>
+
+            {expandedSeason === row.season && (
+              <div className="mt-2 ml-1 space-y-2 text-xs text-ndp-text-muted">
+                <p>
+                  {row.episodes.length > 0
+                    ? t('media.zurg_episode_list', 'Episodes in Zurg: {{list}}', { list: row.episodes.slice(0, 60).map((n) => `E${n}`).join(', ') + (row.episodes.length > 60 ? '…' : '') })
+                    : t('media.zurg_no_episode_numbers', 'Zurg lists {{n}} file(s) but no episode numbers could be read from their names.', { n: row.files })}
+                </p>
+                {sonarrSeasons && row.season > 0 && row.state !== 'complete' && (
+                  <p>
+                    {t('media.zurg_episode_gap', '{{n}} episode(s) in Zurg are not in Sonarr.', {
+                      n: Math.max(0, row.zurgCount - row.have),
+                    })}
+                  </p>
+                )}
+                {!readOnly && sonarrSeasons && row.season > 0 && row.state !== 'complete' && (
+                  <button
+                    type="button"
+                    onClick={() => void onRequestSeasons([row.season])}
+                    disabled={requesting}
+                    className="btn-secondary !py-1 !px-2.5 !text-[11px] disabled:opacity-50"
+                  >
+                    {t('media.zurg_add_season', 'Add season {{n}} to Sonarr', { n: row.season })}
+                  </button>
+                )}
+              </div>
             )}
           </div>
         ))}

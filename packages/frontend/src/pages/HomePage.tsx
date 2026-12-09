@@ -21,6 +21,7 @@ const BUILTIN_ENDPOINTS: Record<string, string> = {
   missing_movies: '/media/missing?type=movie',
   missing_tv: '/media/missing?type=tv',
   recently_added: '/media/recent?limit=20',
+  coming_to_digital: '/media/digital-upcoming?limit=20',
   trending: '/tmdb/trending',
   popular_movies: '/tmdb/movies/popular',
   popular_tv: '/tmdb/tv/popular',
@@ -52,6 +53,7 @@ const BUILTIN_TITLE_KEY: Record<string, string> = {
   missing_movies: 'home.missing_movies',
   missing_tv: 'home.missing_tv',
   recently_added: 'home.recently_added',
+  coming_to_digital: 'home.coming_to_digital',
   trending: 'home.trending_week',
   popular_movies: 'home.popular_movies',
   popular_tv: 'home.popular_series',
@@ -67,10 +69,11 @@ const BUILTIN_TITLE_KEY: Record<string, string> = {
 function BuiltinSection({ builtinKey, title, size }: Readonly<{ builtinKey: string; title: string; size?: 'default' | 'large' }>) {
   const { t } = useTranslation();
   const isRecent = builtinKey === 'recently_added';
+  const isDigital = builtinKey === 'coming_to_digital';
   const isMissing = builtinKey === 'missing_movies' || builtinKey === 'missing_tv';
   const endpoint = BUILTIN_ENDPOINTS[builtinKey] ?? null;
 
-  const { data, loading } = useTmdbList<TmdbMedia>(endpoint, '', isRecent ? {
+  const { data, loading } = useTmdbList<TmdbMedia>(endpoint, '', (isRecent || isDigital) ? {
     transform: (d: any) => {
       const arr = Array.isArray(d) ? d : (d?.results || []);
       if (!Array.isArray(arr)) return [];
@@ -391,6 +394,9 @@ function FallbackHomePage() {
   const { data: recentlyAdded, loading: loadingRecent } = useTmdbList<TmdbMedia>('/media/recent?limit=20', '', {
     transform: (d) => (d || []).map(dbMediaToTmdbShape),
   });
+  const { data: comingDigital } = useTmdbList<TmdbMedia>('/media/digital-upcoming?limit=20', '', {
+    transform: (d: any) => (Array.isArray(d) ? d : []).map(dbMediaToTmdbShape),
+  });
   const { data: trending } = useTmdbList<TmdbMedia>('/tmdb/trending');
   const { data: popularMovies } = useTmdbList<TmdbMedia>('/tmdb/movies/popular');
   const { data: popularTv } = useTmdbList<TmdbMedia>('/tmdb/tv/popular');
@@ -411,6 +417,9 @@ function FallbackHomePage() {
           )}
           {!loading && recentlyAdded.length > 0 && (
             <MediaRow title={t('home.recently_added')} media={recentlyAdded} />
+          )}
+          {comingDigital.length > 0 && (
+            <MediaRow title={t('home.coming_to_digital')} media={comingDigital} loading={loading} />
           )}
           <MediaRow title={t('home.trending_week')} media={trending} loading={loading} href="/category/trending" size="large" />
           <MediaRow title={t('home.popular_movies')} media={popularMovies.map(m => ({ ...m, media_type: 'movie' }))} loading={loading} href="/category/movies-popular" />

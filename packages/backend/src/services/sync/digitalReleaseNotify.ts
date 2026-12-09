@@ -38,15 +38,15 @@ function formatDate(ymd: string, locale: string): string {
 }
 
 /** "out on Fri, 9 Sep 2026 (US)" — the region only when it is not this instance's. */
-function dateLabel(movie: DigitalMovie, locale: string): string {
+async function dateLabel(movie: DigitalMovie, locale: string): Promise<string> {
   const date = formatDate(movie.digitalReleaseDate, locale);
-  const home = getReleaseRegion();
+  const home = await getReleaseRegion();
   return movie.digitalReleaseRegion && movie.digitalReleaseRegion !== home ? `${date} (${movie.digitalReleaseRegion})` : date;
 }
 
 async function notifyMovie(kind: DigitalKind, movie: DigitalMovie): Promise<number> {
   const locale = await getInstanceLocale();
-  const date = dateLabel(movie, locale);
+  const date = await dateLabel(movie, locale);
   // Release day: say where it can actually be watched (streaming beats rent/buy).
   let where = '';
   if (kind === 'digital_release_day') {

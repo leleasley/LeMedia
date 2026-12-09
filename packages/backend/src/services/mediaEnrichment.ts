@@ -43,7 +43,7 @@ export async function getTitleRatings(kind: Kind, id: number): Promise<Rating[]>
 }
 
 export async function getTitleWatchOptions(kind: Kind, id: number): Promise<WatchOptions | null> {
-  const region = getReleaseRegion();
+  const region = await getReleaseRegion();
   const cacheKey = `watch-options:v1:${kind}:${id}:${region}`;
   const cached = await getCached<WatchOptions>(cacheKey);
   if (cached) return cached;

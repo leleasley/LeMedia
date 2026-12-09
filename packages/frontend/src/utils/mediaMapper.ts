@@ -10,6 +10,9 @@ export function dbMediaToTmdbShape(m: {
   voteAverage?: number | null;
   lastEpisodeInfo?: { season: number; episode: number; title: string } | null;
   source?: string | null;
+  digitalReleaseDate?: string | null;
+  digitalReleaseKind?: string | null;
+  digitalReleaseRegion?: string | null;
 }): TmdbMedia {
   return {
     id: m.tmdbId > 0 ? m.tmdbId : 0,
@@ -25,6 +28,9 @@ export function dbMediaToTmdbShape(m: {
     media_type: m.mediaType,
     lastEpisodeInfo: m.lastEpisodeInfo,
     source: m.source ?? null,
+    digitalReleaseDate: m.digitalReleaseDate ?? null,
+    digitalReleaseKind: m.digitalReleaseKind ?? null,
+    digitalReleaseRegion: m.digitalReleaseRegion ?? null,
   };
 }
 

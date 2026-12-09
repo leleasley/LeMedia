@@ -95,6 +95,7 @@ const ROUTE_PERMISSIONS: Record<string, RouteRule> = {
   // ── Requests ──
   'GET:/api/requests/':                  { permission: 'requests.read', ownerScoped: true },
   'GET:/api/requests/stats':             { permission: 'requests.read', ownerScoped: true },
+  'GET:/api/requests/quota':             { permission: 'requests.read', ownerScoped: true },
   'POST:/api/requests/':                 { permission: 'requests.create' },
   'POST:/api/requests/collection':       { permission: 'requests.create' },
   'POST:/api/requests/search-missing':   { permission: 'requests.create' },
@@ -105,6 +106,8 @@ const ROUTE_PERMISSIONS: Record<string, RouteRule> = {
   'POST:/api/requests/:id/approve':      { permission: 'requests.approve' },
   'POST:/api/requests/:id/decline':      { permission: 'requests.decline' },
   'DELETE:/api/requests/:id':            { permission: 'requests.delete', ownerScoped: true },
+  'GET:/api/requests/:id/timeline':      { permission: 'requests.read', ownerScoped: true },
+  'POST:/api/requests/:id/retry':         { permission: 'requests.approve' },
 
   // ── Media (any user) ──
   'GET:/api/media/':                     { permission: AUTH },
@@ -112,6 +115,10 @@ const ROUTE_PERMISSIONS: Record<string, RouteRule> = {
   'GET:/api/media/tmdb/:tmdbId/:mediaType': { permission: AUTH },
   'GET:/api/media/recent':               { permission: AUTH },
   'GET:/api/media/:tmdbId/zurg-inventory': { permission: AUTH },
+  'GET:/api/media/:tmdbId/follow':       { permission: AUTH },
+  'POST:/api/media/:tmdbId/follow':      { permission: AUTH },
+  'DELETE:/api/media/:tmdbId/follow':    { permission: AUTH },
+  'GET:/api/media/digital-upcoming':     { permission: AUTH },
   'GET:/api/media/missing':              { permission: AUTH },
   'GET:/api/media/exclusion':            { permission: AUTH },
   'POST:/api/issues/':                   { permission: AUTH },

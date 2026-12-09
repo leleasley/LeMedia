@@ -99,6 +99,24 @@ export async function mediaRoutes(app: FastifyInstance) {
       // row (a sibling TMDB entry) still has active requests for the same series.
       void maybeUnwant(media);
 
+      const arrId = media.mediaType === 'movie' ? media.radarrId : media.sonarrId;
+      const removedFromZurg = request.query.deleteFromZurg === 'true';
+      const scopes = [
+        doDeleteFromService && !!arrId ? 'arr' : null,
+        removedFromZurg ? 'zurg' : null,
+      ].filter((x): x is string => !!x);
+      void prisma.deletionAudit.create({
+        data: {
+          actorId: request.user.id,
+          actorName: request.user.email,
+          title: media.title,
+          mediaType: media.mediaType,
+          tmdbId,
+          scope: scopes.length > 1 ? 'both' : scopes[0] ?? 'local',
+          detail: [doDeleteFiles && !!arrId ? 'files deleted' : null, removedFromZurg ? 'zurg release removed' : null].filter(Boolean).join(', ') || null,
+        },
+      }).catch(() => {});
+
       return { ok: true };
     },
   );
@@ -304,6 +322,7 @@ export async function mediaRoutes(app: FastifyInstance) {
   // Is this title on the service's import-list exclusions? Drives the warning beside Request.
   app.get('/exclusion', async (request) => {
     const { tmdbId, mediaType } = request.query as { tmdbId?: string; mediaType?: string };
+    if (!tmdbId) return { excluded: false, service: null };
     const id = parseId(tmdbId);
     if (!id || (mediaType !== 'movie' && mediaType !== 'tv')) return { excluded: false, service: null };
     const media = await prisma.media.findUnique({
@@ -330,6 +349,56 @@ export async function mediaRoutes(app: FastifyInstance) {
       sort: sortKey,
       order: order === 'asc' || order === 'desc' ? order : undefined,
     });
+  });
+
+  // "Coming to digital" row: dated titles someone wants or holds, soonest first.
+  app.get('/digital-upcoming', async (request) => {
+    const limit = Math.min(Number.parseInt((request.query as { limit?: string }).limit || '20', 10) || 20, 50);
+    const from = new Date().toISOString().slice(0, 10);
+    const until = new Date(Date.now() + 120 * 86400000).toISOString().slice(0, 10);
+    const rows = await prisma.media.findMany({
+      where: {
+        mediaType: 'movie',
+        digitalReleaseDate: { gte: from, lte: until },
+        OR: [{ requests: { some: {} } }, { radarrId: { not: null } }],
+      },
+      orderBy: { digitalReleaseDate: 'asc' },
+      take: limit,
+      select: {
+        tmdbId: true, mediaType: true, title: true, posterPath: true, backdropPath: true,
+        releaseDate: true, voteAverage: true, statusCategory: true, digitalReleaseDate: true,
+        digitalReleaseKind: true, digitalReleaseRegion: true,
+      },
+    });
+    return rows.map((r) => ({ ...r, id: r.tmdbId }));
+  });
+
+  // "Notify me" without requesting.
+  app.get<{ Params: { tmdbId: string } }>('/:tmdbId/follow', async (request) => {
+    const tmdbId = Number(request.params.tmdbId);
+    const media = await prisma.media.findFirst({ where: { tmdbId }, select: { id: true } });
+    if (!media) return { following: false };
+    const row = await prisma.mediaFollow.findUnique({ where: { userId_mediaId: { userId: request.user.id, mediaId: media.id } } });
+    return { following: !!row };
+  });
+
+  app.post<{ Params: { tmdbId: string } }>('/:tmdbId/follow', async (request, reply) => {
+    const tmdbId = Number(request.params.tmdbId);
+    const media = await prisma.media.findFirst({ where: { tmdbId }, select: { id: true } });
+    if (!media) return reply.status(404).send({ error: 'Media not found' });
+    await prisma.mediaFollow.upsert({
+      where: { userId_mediaId: { userId: request.user.id, mediaId: media.id } },
+      update: {},
+      create: { userId: request.user.id, mediaId: media.id },
+    });
+    return { following: true };
+  });
+
+  app.delete<{ Params: { tmdbId: string } }>('/:tmdbId/follow', async (request) => {
+    const tmdbId = Number(request.params.tmdbId);
+    const media = await prisma.media.findFirst({ where: { tmdbId }, select: { id: true } });
+    if (media) await prisma.mediaFollow.deleteMany({ where: { userId: request.user.id, mediaId: media.id } });
+    return { following: false };
   });
 
   app.get('/recent', {

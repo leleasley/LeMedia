@@ -24,7 +24,7 @@ function sourceIsLibrary(id: string, options: SourceOption[]): boolean {
 }
 
 export function FeaturesTab() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { refreshFeatures } = useFeatures();
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -39,6 +39,8 @@ export function FeaturesTab() {
   const [disabledLoginMode, setDisabledLoginMode] = useState<'block' | 'friendly'>('friendly');
   const [arrUserTaggingEnabled, setArrUserTaggingEnabled] = useState(false);
   const [zurgRecentEnabled, setZurgRecentEnabled] = useState(false);
+  const [releaseRegion, setReleaseRegion] = useState('');
+  const [requestQuotaPerDay, setRequestQuotaPerDay] = useState(0);
   // Availability threshold — split by media type because a movie lands as one file while a series
   // imports episode by episode into a library rescanned on a schedule.
   const [movieAvailabilitySource, setMovieAvailabilitySource] = useState('radarr');
@@ -66,6 +68,8 @@ export function FeaturesTab() {
         disabledLoginMode: (data.disabledLoginMode === 'block' ? 'block' : 'friendly') as 'block' | 'friendly',
         arrUserTaggingEnabled: data.arrUserTaggingEnabled ?? false,
         zurgRecentEnabled: data.zurgRecentEnabled ?? false,
+        releaseRegion: data.releaseRegion ?? '',
+        requestQuotaPerDay: data.requestQuotaPerDay ?? 0,
         movieAvailabilitySource: data.movieAvailabilitySource ?? 'radarr',
         tvAvailabilitySource: data.tvAvailabilitySource ?? 'sonarr',
         importedStateLabel: data.importedStateLabel ?? '',
@@ -79,6 +83,8 @@ export function FeaturesTab() {
       setDisabledLoginMode(vals.disabledLoginMode);
       setArrUserTaggingEnabled(vals.arrUserTaggingEnabled);
       setZurgRecentEnabled(vals.zurgRecentEnabled);
+      setReleaseRegion(vals.releaseRegion as string);
+      setRequestQuotaPerDay(vals.requestQuotaPerDay as number);
       setMovieAvailabilitySource(vals.movieAvailabilitySource);
       setTvAvailabilitySource(vals.tvAvailabilitySource);
       try {
@@ -99,8 +105,8 @@ export function FeaturesTab() {
   useEffect(() => { loadAll(); }, [loadAll]);
 
   const currentValues = useMemo(
-    () => ({ autoApproveRequests, requestsEnabled, calendarEnabled, nsfwBlurEnabled, missingSearchCooldownMin, disabledLoginMode, arrUserTaggingEnabled, zurgRecentEnabled, movieAvailabilitySource, tvAvailabilitySource, importedStateLabel, importedStateColor }),
-    [autoApproveRequests, requestsEnabled, calendarEnabled, nsfwBlurEnabled, missingSearchCooldownMin, disabledLoginMode, arrUserTaggingEnabled, zurgRecentEnabled, movieAvailabilitySource, tvAvailabilitySource, importedStateLabel, importedStateColor]
+    () => ({ autoApproveRequests, requestsEnabled, calendarEnabled, nsfwBlurEnabled, missingSearchCooldownMin, disabledLoginMode, arrUserTaggingEnabled, zurgRecentEnabled, releaseRegion, requestQuotaPerDay, movieAvailabilitySource, tvAvailabilitySource, importedStateLabel, importedStateColor }),
+    [autoApproveRequests, requestsEnabled, calendarEnabled, nsfwBlurEnabled, missingSearchCooldownMin, disabledLoginMode, arrUserTaggingEnabled, zurgRecentEnabled, releaseRegion, requestQuotaPerDay, movieAvailabilitySource, tvAvailabilitySource, importedStateLabel, importedStateColor]
   );
 
   const hasChanges = !loading && Object.keys(initialValues.current).length > 0 &&
@@ -116,6 +122,8 @@ export function FeaturesTab() {
     setDisabledLoginMode(iv.disabledLoginMode as 'block' | 'friendly');
     setArrUserTaggingEnabled(iv.arrUserTaggingEnabled as boolean);
     setZurgRecentEnabled(iv.zurgRecentEnabled as boolean);
+    setReleaseRegion((iv.releaseRegion as string) ?? '');
+    setRequestQuotaPerDay((iv.requestQuotaPerDay as number) ?? 0);
     setMovieAvailabilitySource(iv.movieAvailabilitySource as string);
     setTvAvailabilitySource(iv.tvAvailabilitySource as string);
     setImportedStateLabel(iv.importedStateLabel as string);
@@ -134,6 +142,8 @@ export function FeaturesTab() {
         disabledLoginMode,
         arrUserTaggingEnabled,
         zurgRecentEnabled,
+        releaseRegion: releaseRegion.trim() ? releaseRegion.trim().toUpperCase() : null,
+        requestQuotaPerDay,
         movieAvailabilitySource,
         tvAvailabilitySource,
         importedStateLabel: importedStateLabel.trim() || null,
@@ -261,6 +271,44 @@ export function FeaturesTab() {
             )}
           </div>
           <p className="admin-hint">{t('admin.features.availability_desc')}</p>
+        </section>
+
+        <section>
+          <h2 className="admin-group-label">{t('admin.features.release_region_title', 'Release region')}</h2>
+          <div className="admin-group">
+            <div className="admin-row flex-col items-stretch sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-ndp-text">{t('admin.features.release_region', 'Country for release dates')}</p>
+                <p className="text-xs text-ndp-text-dim mt-0.5">{t('admin.features.release_region_desc', 'Digital release dates and where-to-watch use this region. Falls back to the language country when it has no date, and the date is labelled with that country.')}</p>
+              </div>
+              <select value={releaseRegion} onChange={(e) => setReleaseRegion(e.target.value)} aria-label={t('admin.features.release_region', 'Country for release dates')} className="input py-2 text-sm w-full sm:w-56">
+                <option value="">{t('admin.features.release_region_default', 'Default (GB)')}</option>
+                {['GB','US','CA','AU','NZ','IE','FR','DE','ES','IT','NL','SE','NO','DK','FI','PL','BR','JP','IN'].map((code) => (
+                  <option key={code} value={code}>{new Intl.DisplayNames([i18n.language], { type: 'region' }).of(code) ?? code} ({code})</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <p className="admin-hint">{t('admin.features.release_region_hint', 'Existing dates keep their stored region until the next refresh.')}</p>
+        </section>
+
+        <section>
+          <h2 className="admin-group-label">{t('admin.features.quota_title', 'Request limits')}</h2>
+          <div className="admin-group">
+            <div className="admin-row">
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-ndp-text">{t('admin.features.quota', 'Requests per user per day')}</p>
+                <p className="text-xs text-ndp-text-dim mt-0.5">{t('admin.features.quota_desc', '0 means unlimited. Admins are never limited.')}</p>
+              </div>
+              <input
+                type="number" min={0} max={1000}
+                value={requestQuotaPerDay}
+                onChange={(e) => setRequestQuotaPerDay(Math.max(0, Number.parseInt(e.target.value) || 0))}
+                aria-label={t('admin.features.quota', 'Requests per user per day')}
+                className="input w-24 py-2 text-sm text-center"
+              />
+            </div>
+          </div>
         </section>
 
         <section>

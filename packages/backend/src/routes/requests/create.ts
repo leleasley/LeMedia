@@ -5,12 +5,25 @@ import {
   requestCollectionMovie,
 } from '../../services/requestService.js';
 import { pluginEngine } from '../../plugins/engine.js';
+import { prisma } from '../../utils/prisma.js';
+import { getAppSettings } from '../../utils/appSettings.js';
 
 /** Create-request paths — the hot path for a user asking for a movie/tv (one) and the bulk
  *  collection endpoint that fan-outs one request per movie in a TMDB collection. The heavy
  *  lifting (validation → guard → blacklist → dedup → autoApprove → send → notify) lives in
  *  `createUserRequest` so plugins via `ctx.requests.create` hit the exact same pipeline. */
 export async function requestCreateRoutes(app: FastifyInstance) {
+  // How many requests the signed-in user still has today (0 limit = unlimited).
+  app.get('/quota', async (request) => {
+    const user = request.user;
+    const quota = (await getAppSettings())?.requestQuotaPerDay ?? 0;
+    if (quota <= 0 || user.role === 'admin') return { limit: 0, used: 0, remaining: null };
+    const used = await prisma.mediaRequest.count({
+      where: { userId: user.id, createdAt: { gte: new Date(Date.now() - 86400_000) }, status: { notIn: ['declined', 'deleted'] } },
+    });
+    return { limit: quota, used, remaining: Math.max(0, quota - used) };
+  });
+
   app.post('/', {
     config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
     schema: {

@@ -245,7 +245,8 @@ export async function importLibraryCatalog(entries: LibraryEntry[]): Promise<num
 
   let imported = 0;
   for (const batch of chunk(rows, 50)) {
-    const result = await prisma.media.createMany({ data: batch, skipDuplicates: true }).catch((err) => {
+    const result = // SQLite does not support `skipDuplicates`; the pre-filter above already dedupes.
+    await prisma.media.createMany({ data: batch }).catch((err) => {
       logEvent('warn', 'Library', `Catalogue import batch failed: ${(err as Error).message}`);
       return { count: 0 };
     });

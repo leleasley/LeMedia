@@ -139,7 +139,7 @@ async function syncOnce(reason: string): Promise<ZurgSyncResult> {
       ],
     },
     select: {
-      id: true, mediaType: true, title: true, posterPath: true, tmdbId: true, statusCategory: true,
+      id: true, mediaType: true, title: true, posterPath: true, tmdbId: true, tvdbId: true, statusCategory: true,
       availableAt: true, radarrId: true, sonarrId: true,
       seasons: { select: { seasonNumber: true, statusCategory: true, episodeCount: true } },
     },
@@ -204,7 +204,7 @@ async function syncOnce(reason: string): Promise<ZurgSyncResult> {
 }
 
 type MediaRow = {
-  id: number; mediaType: string; title: string; posterPath: string | null; tmdbId: number;
+  id: number; mediaType: string; title: string; posterPath: string | null; tmdbId: number; tvdbId: number | null;
   statusCategory: string; availableAt: Date | null;
   seasons: { seasonNumber: number; statusCategory: string; episodeCount: number }[];
 };

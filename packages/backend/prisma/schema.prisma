@@ -352,6 +352,10 @@ model AppSettings {
   // `ndp-<username>` tag are NOT auto-migrated (orphan tags remain in *arr until the admin
   // clears them manually) — see patchnote_084.
   arrUserTaggingEnabled Boolean @default(false)
+  /// ISO 3166-1 region for release dates / where-to-watch. Null = RELEASE_REGION env or GB.
+  releaseRegion         String?
+  /// New requests a non-admin may create per rolling 24h. 0 = unlimited.
+  requestQuotaPerDay    Int       @default(0)
   updatedAt             DateTime  @updatedAt
 }
 
@@ -666,4 +670,33 @@ model MediaIssue {
   @@index([status, createdAt])
   @@index([mediaId])
   @@index([userId])
+}
+
+
+/// "Notify me" without requesting: a user follows a title for availability + digital-date news.
+model MediaFollow {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  mediaId   Int
+  createdAt DateTime @default(now())
+
+  @@unique([userId, mediaId])
+  @@index([mediaId])
+}
+
+/// Who removed what, and from where. Deletes from Zurg or the *arrs are destructive, so they get
+/// a trail an admin can read back.
+model DeletionAudit {
+  id        Int      @id @default(autoincrement())
+  actorId   Int?
+  actorName String?
+  title     String
+  mediaType String
+  tmdbId    Int
+  /// "zurg" | "arr" | "both"
+  scope     String
+  detail    String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }

@@ -4,6 +4,7 @@ import crypto, { randomUUID } from 'node:crypto';
 import { prisma } from '../../utils/prisma.js';
 import { getAppSettings, ensureAppSettings, patchAppSettings, parseInstanceLanguages } from '../../utils/appSettings.js';
 import { logEvent } from '../../utils/logEvent.js';
+import { invalidateReleaseRegion } from '../../services/tmdb.js';
 import { safeNotify, invalidateSiteUrl } from '../../utils/safeNotify.js';
 import { invalidateLanguageCache } from '../../services/tmdb.js';
 import { COLOR_TOKENS } from '@lemedia/shared';
@@ -94,6 +95,8 @@ export async function settingsRoutes(app: FastifyInstance) {
           calendarEnabled: { type: 'boolean', description: 'Enable the calendar feature' },
           passwordResetEnabled: { type: 'boolean', description: 'Allow local accounts to reset their password by email' },
           zurgRecentEnabled: { type: 'boolean', description: "Read recently added from Zurg's WebDAV library" },
+          releaseRegion: { type: ['string', 'null'], maxLength: 2, description: 'ISO 3166-1 region for release dates (null = env/default)' },
+          requestQuotaPerDay: { type: 'integer', minimum: 0, maximum: 1000, description: 'Requests per user per 24h, 0 = unlimited' },
           movieAvailabilitySource: { type: 'string', description: 'Service id that decides a movie is available' },
           tvAvailabilitySource: { type: 'string', description: 'Service id that decides a series is available' },
           importedStateLabel: { type: 'string', nullable: true, description: 'Custom label for the IMPORTED state' },
@@ -122,6 +125,8 @@ export async function settingsRoutes(app: FastifyInstance) {
       calendarEnabled?: boolean;
       passwordResetEnabled?: boolean;
       zurgRecentEnabled?: boolean;
+      releaseRegion?: string | null;
+      requestQuotaPerDay?: number;
       movieAvailabilitySource?: string;
       tvAvailabilitySource?: string;
       importedStateLabel?: string | null;
@@ -149,6 +154,14 @@ export async function settingsRoutes(app: FastifyInstance) {
       // Validated against the declared capability: an id the connector cannot honour would
       // silently freeze every title in the in-between state.
       zurgRecentEnabled: body.zurgRecentEnabled ?? undefined,
+      releaseRegion: body.releaseRegion === undefined
+        ? undefined
+        : (typeof body.releaseRegion === 'string' && /^[A-Za-z]{2}$/.test(body.releaseRegion.trim())
+            ? body.releaseRegion.trim().toUpperCase()
+            : null),
+      requestQuotaPerDay: body.requestQuotaPerDay !== undefined
+        ? Math.min(1000, Math.max(0, Math.round(Number(body.requestQuotaPerDay) || 0)))
+        : undefined,
       movieAvailabilitySource: await validAvailabilitySource(body.movieAvailabilitySource, 'movie'),
       tvAvailabilitySource: await validAvailabilitySource(body.tvAvailabilitySource, 'tv'),
       importedStateLabel: body.importedStateLabel !== undefined ? (body.importedStateLabel?.trim() || null) : undefined,
@@ -175,6 +188,7 @@ export async function settingsRoutes(app: FastifyInstance) {
     }
 
     if (body.siteUrl !== undefined) invalidateSiteUrl();
+    if (body.releaseRegion !== undefined) invalidateReleaseRegion();
     logEvent('info', 'Settings', 'Settings updated');
     return toSettingsResponse(settings);
   });

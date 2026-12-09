@@ -12,6 +12,7 @@ import { transitionRequestStatus } from '../services/requestStatusTransition.js'
 import { runZurgSync } from '../services/zurg/watcher.js';
 import { setRexHostReport } from '../services/rexHost.js';
 import { invalidateMissingCache } from '../services/missing.js';
+import { triggerJob } from '../services/scheduler.js';
 
 function sanitize(input: string): string {
   return input.replaceAll(/[\r\n\t]/g, '');
@@ -248,6 +249,23 @@ export async function webhookRoutes(app: FastifyInstance) {
   // Zurg's `on_library_update` hook pings this so LeMedia checks zurg's acquisition snapshot at
   // once instead of on the next 30 s poll. The body (changed directory paths) is ignored — the
   // snapshot is the source of truth. Same instance API key as the *arr webhooks.
+  // A media server / zurg mount change: reflect new files without waiting for the 30-min scan.
+  // Debounced because a library import sends a burst of hooks.
+  let libraryTimer: NodeJS.Timeout | null = null;
+  app.post('/library', { bodyLimit: 16 * 1024 }, async (request, reply) => {
+    const failure = await authFailure(request);
+    if (failure) return reply.status(failure.status).send({ error: failure.error });
+    if (!libraryTimer) {
+      libraryTimer = setTimeout(() => {
+        libraryTimer = null;
+        invalidateMissingCache();
+        void triggerJob('library_scan').catch((err) => logEvent('debug', 'Library', `hook-triggered scan failed: ${String(err)}`));
+      }, 5_000);
+      libraryTimer.unref?.();
+    }
+    return reply.status(202).send({ ok: true });
+  });
+
   app.post('/zurg', { bodyLimit: 64 * 1024 }, async (request, reply) => {
     const failure = await authFailure(request);
     if (failure) return reply.status(failure.status).send({ error: failure.error });
