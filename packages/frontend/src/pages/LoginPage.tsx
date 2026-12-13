@@ -147,6 +147,20 @@ export default function LoginPage() {
     return () => flowRef.current?.cancel();
   }, []);
 
+  // One-click SSO: a single OIDC provider can send visitors straight to the identity provider.
+  // `?local=1` is the escape hatch back to the password form and the other buttons, and an error
+  // redirect never loops back into it.
+  const ssoProvider = providers.find((p) => p.autoRedirect);
+  const localSignIn = searchParams.get('local') === '1';
+  useEffect(() => {
+    if (!ssoProvider || localSignIn) return;
+    if (searchParams.get('error') || searchParams.get('next')) return;
+    // Turnstile gates OAuth sign-in, so wait for its token when the widget is active.
+    if (turnstileSiteKey !== null && !turnstileToken) return;
+    const ts = turnstileToken ? `?ts=${encodeURIComponent(turnstileToken)}` : '';
+    globalThis.location.href = `/api/auth/${ssoProvider.id}/authorize${ts}`;
+  }, [ssoProvider, localSignIn, searchParams, turnstileSiteKey, turnstileToken]);
+
   useEffect(() => {
     api.get<{ results?: HeroBackdrop[] }>('/tmdb/trending')
       .then(({ data }) => {
@@ -561,6 +575,15 @@ export default function LoginPage() {
                       <TurnstileWidget key={turnstileNonce} siteKey={turnstileSiteKey} onToken={setTurnstileToken} />
                       {!turnstileToken && <p className="text-xs text-ndp-text-dim text-center">{t('login.turnstile_wait')}</p>}
                     </div>
+                  )}
+
+                  {ssoProvider && !localSignIn && (
+                    <p className="text-center text-sm text-ndp-text-dim mb-3">
+                      {t('login.sso_redirecting', { provider: ssoProvider.label })}{' '}
+                      <Link to="/login?local=1" replace className="text-ndp-accent hover:underline">
+                        {t('login.use_local')}
+                      </Link>
+                    </p>
                   )}
 
                   {/* All external providers as buttons, white Continue with X style per screenshot */}

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.27.0 (2026-12-13)
+
+### New
+- **Sign in with any OpenID Connect provider.** Admin → Authentication now has a single global
+  **Single sign-on (OIDC)** provider: give it an issuer URL and a client, and the endpoints come
+  from the provider's discovery document. Authentik, PocketID, Keycloak, Authelia, Zitadel and any
+  other standards-compliant provider work without code changes. The authorization-code flow uses
+  PKCE, and the ID token is verified against the provider's JWKS (`RS*`, `PS*`, `ES*`) with issuer,
+  audience, expiry and nonce checks.
+- **Admin group sync.** Optionally name a group claim and an admin group: members become admins on
+  sign-in and are demoted when they leave it. The last remaining admin is never demoted, and a
+  provider that stops sending the claim leaves roles untouched rather than stripping them.
+- **One-click SSO.** The provider can send visitors straight to the identity provider from the login
+  page. `/login?local=1` still reaches the password form and any other sign-in method.
+- **Account linking.** OIDC identities link to existing accounts by email or from Account →
+  Linked accounts, the same as the other providers. New accounts are created only when "Allow new
+  account creation" is on.
+- The button label, scopes and callback URL are configurable in the admin form; the callback URL is
+  shown for copying into the provider.
+
 ## 0.26.1 (2026-12-09)
 
 ### Fixed

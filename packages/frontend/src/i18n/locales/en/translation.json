@@ -2031,5 +2031,11 @@
   "admin.health.lists": "Lists",
   "admin.health.lists_summary": "{{total}} total · {{paused}} paused",
   "admin.health.deletions_title": "Recent deletions",
-  "admin.health.no_deletions": "Nothing deleted yet."
+  "admin.health.no_deletions": "Nothing deleted yet.",
+  "login.errors.OIDC_ERROR": "Single sign-on didn't complete. Try again, or sign in with your email and password.",
+  "login.errors.OIDC_DISCOVERY_FAILED": "Single sign-on is misconfigured: the provider's discovery document could not be read. Ask the administrator to check the issuer URL.",
+  "login.errors.OIDC_NO_EMAIL": "The provider didn't send an email address, so a new account can't be created. Ask an administrator to link your account first.",
+  "login.sso_redirecting": "Redirecting to {{provider}}…",
+  "login.use_local": "Use another sign-in method",
+  "login.errors.OIDC_LINKED_ELSEWHERE": "That identity is already linked to another LeMedia account. Unlink it there first, or sign in with that account."
 }

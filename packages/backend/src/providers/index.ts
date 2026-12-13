@@ -18,6 +18,7 @@ import { emailProvider } from './email/index.js';
 import { discordProvider } from './discord/index.js';
 import { googleProvider } from './google/index.js';
 import { githubProvider } from './github/index.js';
+import { oidcProvider } from './oidc/index.js';
 import type { Provider, ServiceDefinition, AuthProvider, ArrClient, ServiceTagClient } from './types.js';
 import { getServiceById, getServiceConfig } from '../utils/services.js';
 import { getProviderSettings, listAllProviderSettings } from './authSettings.js';
@@ -47,6 +48,7 @@ const ALL_PROVIDERS: Provider[] = [
   discordProvider,
   googleProvider,
   githubProvider,
+  oidcProvider,
 ];
 
 // ─── Service queries ────────────────────────────────────────────────
@@ -111,12 +113,20 @@ export async function getAuthProviderConfigs() {
       if (p.config.requiresService && serviceEnabledByType.get(p.config.id) !== true) return false;
       return true;
     })
-    .map((p) => ({
-      ...p.config,
-      // Expose allowSignup so the login page can hide the "Create account" UI when email's
-      // signup is off, and so OAuth buttons can optionally signal "existing users only".
-      allowSignup: settingsById.get(p.config.id)?.config.allowSignup === true,
-    }));
+    .map((p) => {
+      const cfg = settingsById.get(p.config.id)?.config ?? {};
+      const displayName = typeof cfg.displayName === 'string' ? cfg.displayName.trim() : '';
+      return {
+        ...p.config,
+        // An admin-set display name (e.g. "Continue with Authentik") outranks the code default.
+        label: displayName || p.config.label,
+        // Expose allowSignup so the login page can hide the "Create account" UI when email's
+        // signup is off, and so OAuth buttons can optionally signal "existing users only".
+        allowSignup: cfg.allowSignup === true,
+        // One-click SSO: providers that can send visitors straight to the identity provider.
+        autoRedirect: cfg.autoRedirect === true,
+      };
+    });
 }
 
 // ─── Arr Client Factory & Caching ───────────────────────────────────

@@ -98,9 +98,10 @@ export async function authProvidersRoutes(app: FastifyInstance) {
       // admin can copy it into the provider's portal. The same URL is sent back to the provider
       // at authorize + token-exchange time — we own it end-to-end, admin can't mistype it.
       const callbackUrl = p.config.type === 'oauth' ? resolveOAuthCallbackUrl(request, p.config.id) : undefined;
+      const displayName = typeof s?.config.displayName === 'string' ? s.config.displayName.trim() : '';
       return {
         id: p.config.id,
-        label: p.config.label,
+        label: displayName || p.config.label,
         type: p.config.type,
         configSchema: p.config.configSchema ?? [],
         requiresService: p.config.requiresService ?? false,

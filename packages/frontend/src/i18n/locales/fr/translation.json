@@ -1983,5 +1983,11 @@
   "admin.health.lists": "Listes",
   "admin.health.lists_summary": "{{total}} au total · {{paused}} en pause",
   "admin.health.deletions_title": "Suppressions récentes",
-  "admin.health.no_deletions": "Aucune suppression pour l’instant."
+  "admin.health.no_deletions": "Aucune suppression pour l’instant.",
+  "login.errors.OIDC_ERROR": "La connexion unique n’a pas abouti. Réessayez ou connectez-vous avec votre e-mail et votre mot de passe.",
+  "login.errors.OIDC_DISCOVERY_FAILED": "La connexion unique est mal configurée : le document de découverte du fournisseur est illisible. Demandez à l’administrateur de vérifier l’URL de l’émetteur.",
+  "login.errors.OIDC_NO_EMAIL": "Le fournisseur n’a pas transmis d’adresse e-mail, impossible de créer un compte. Demandez à un administrateur de lier votre compte.",
+  "login.sso_redirecting": "Redirection vers {{provider}}…",
+  "login.use_local": "Utiliser une autre méthode de connexion",
+  "login.errors.OIDC_LINKED_ELSEWHERE": "Cette identité est déjà liée à un autre compte LeMedia. Déliez-la d’abord, ou connectez-vous avec ce compte."
 }

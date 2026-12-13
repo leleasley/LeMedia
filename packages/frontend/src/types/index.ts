@@ -38,6 +38,8 @@ export interface AuthProviderConfig {
   type: 'oauth' | 'credentials';
   /** True when the provider will auto-create new LeMedia users on first login / registration. */
   allowSignup?: boolean;
+  /** Provider asks the login page to redirect straight to it (one global SSO provider). */
+  autoRedirect?: boolean;
 }
 
 export interface RootFolder {
