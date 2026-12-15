@@ -18,7 +18,7 @@ import { emailProvider } from './email/index.js';
 import { discordProvider } from './discord/index.js';
 import { googleProvider } from './google/index.js';
 import { githubProvider } from './github/index.js';
-import { oidcProvider } from './oidc/index.js';
+import { authentikProvider, pocketidProvider } from './oidc/index.js';
 import type { Provider, ServiceDefinition, AuthProvider, ArrClient, ServiceTagClient } from './types.js';
 import { getServiceById, getServiceConfig } from '../utils/services.js';
 import { getProviderSettings, listAllProviderSettings } from './authSettings.js';
@@ -48,7 +48,8 @@ const ALL_PROVIDERS: Provider[] = [
   discordProvider,
   googleProvider,
   githubProvider,
-  oidcProvider,
+  pocketidProvider,
+  authentikProvider,
 ];
 
 // ─── Service queries ────────────────────────────────────────────────

@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.28.0 (2026-12-15)
+
+### New
+- **Pocket ID and Authentik sign-in are now first-class providers.** The single generic OIDC
+  provider is replaced by two branded ones under Admin → Authentication, each with its own
+  settings row, button, logo and callback URL:
+  - **Pocket ID** — issuer placeholder for the instance root, default scopes `openid email profile`.
+  - **Authentik** — issuer placeholder for the application provider URL, default scopes
+    `openid email profile groups` so admin group sync works out of the box.
+  Both keep all the shared options (button label, scopes, allow signup, groups claim,
+  admin group, one-click redirect) and can be enabled side by side. Any standards-compliant
+  provider still works under either preset.
+- Official marks are bundled for both providers and shown on the login page, in the admin list
+  and in Account → Linked accounts.
+
+### Changed
+- **Existing generic OIDC configuration is migrated to Pocket ID.** The upgrade renames the
+  stored provider settings row and any linked accounts from `oidc` to `pocketid`, so the issuer,
+  client ID/secret and enabled flag carry over. Update the redirect URI in your provider to
+  `<site URL>/api/auth/pocketid/callback` (Authentik: `/api/auth/authentik/callback`).
+
 ## 0.27.0 (2026-12-13)
 
 ### New
