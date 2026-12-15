@@ -1989,5 +1989,8 @@
   "login.errors.OIDC_NO_EMAIL": "Le fournisseur n’a pas transmis d’adresse e-mail, impossible de créer un compte. Demandez à un administrateur de lier votre compte.",
   "login.sso_redirecting": "Redirection vers {{provider}}…",
   "login.use_local": "Utiliser une autre méthode de connexion",
-  "login.errors.OIDC_LINKED_ELSEWHERE": "Cette identité est déjà liée à un autre compte LeMedia. Déliez-la d’abord, ou connectez-vous avec ce compte."
+  "login.errors.OIDC_LINKED_ELSEWHERE": "Cette identité est déjà liée à un autre compte LeMedia. Déliez-la d’abord, ou connectez-vous avec ce compte.",
+  "admin.health.apps_title": "Applications",
+  "admin.health.app_ok": "Aucun avertissement",
+  "admin.health.app_offline": "Ne répond pas"
 }

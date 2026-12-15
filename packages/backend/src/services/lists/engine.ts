@@ -743,6 +743,25 @@ export async function adoptArrList(app: ArrApp, id: number, enabled: boolean) {
   return { url: src.url, created: !existing };
 }
 
+/** Switch an import list off inside Radarr/Sonarr itself (it stays there, re-enableable in the
+ *  *arr's settings). Used when a list is already mirrored here and the *arr's own fetch is what
+ *  is failing, so its health check clears. */
+export async function disableArrImportList(app: ArrApp, id: number) {
+  const c = app === 'radarr' ? await radarr() : await sonarr();
+  const name = app === 'radarr' ? 'Radarr' : 'Sonarr';
+  if (!c) throw new ListError(`${name} is not set up`);
+  let row: Record<string, any>;
+  try { row = await c.getImportList(id) as Record<string, any>; }
+  catch { throw new ListError(`List not found in ${name} (it may have been deleted there)`); }
+  if (!row?.id) throw new ListError(`List not found in ${name}`);
+  if (!row.enabled) return { ok: true };
+  await c.updateImportList(id, { ...row, enabled: false });
+  const after = await c.getImportList(id) as Record<string, any>;
+  if (after.enabled) throw new ListError(`${app === 'radarr' ? 'Radarr' : 'Sonarr'} didn't disable the list`);
+  logEvent('info', 'Lists', `Disabled ${app} import list "${String(row.name ?? id)}" at the admin's request`);
+  return { ok: true };
+}
+
 // ─── Handmade lists ──────────────────────────────────────────────────
 
 export async function listCustomLists() {

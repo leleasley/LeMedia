@@ -230,44 +230,76 @@ function Line({ title, note, tone }: Readonly<{ title: string; note?: string; to
 }
 
 interface ArrList { app: 'radarr' | 'sonarr'; id: number; name: string; implementation: string; autoAdd: boolean; enabled: boolean; link: string | null; inLeMedia: boolean }
+interface ArrListWarning { app: 'radarr' | 'sonarr'; type: string; source: string; message: string }
 
 /** Import lists set up inside Radarr/Sonarr. Those LeMedia can read can be moved here, so they go
- *  through the filters; the *arr's own auto-add for them is switched off. */
+ *  through the filters; the *arr's own auto-add for them is switched off. List-related *arr health
+ *  warnings are shown above the group, and a list can be switched off in the *arr itself. */
 function ArrLists({ onChanged }: Readonly<{ onChanged: () => Promise<void> }>) {
   const [lists, setLists] = useState<ArrList[] | null>(null);
+  const [warnings, setWarnings] = useState<ArrListWarning[]>([]);
   const [ask, setAsk] = useState<ArrList | null>(null);
+  const [disableAsk, setDisableAsk] = useState<ArrList | null>(null);
   const load = useCallback(async () => {
-    try { const { data } = await api.get<ArrList[]>('/admin/lists/arr-lists'); setLists(data); } catch { setLists([]); }
+    try {
+      const { data } = await api.get<{ lists: ArrList[]; warnings: ArrListWarning[] }>('/admin/lists/arr-lists');
+      setLists(data.lists ?? []);
+      setWarnings(data.warnings ?? []);
+    } catch { setLists([]); setWarnings([]); }
   }, []);
   useEffect(() => { void load(); }, [load]);
   if (!lists?.length) return null;
+  const appName = (app: 'radarr' | 'sonarr') => (app === 'radarr' ? 'Radarr' : 'Sonarr');
   return (
     <div>
       <p className="admin-group-label">Lists set up in Radarr and Sonarr</p>
+      {warnings.length > 0 && (
+        <div className="mb-3 rounded-xl bg-ndp-danger/10 ring-1 ring-inset ring-ndp-danger/25 px-4 py-3 space-y-1 text-xs text-ndp-danger">
+          {warnings.map((w, i) => (
+            <p key={`${w.app}-${w.source}-${i}`}>
+              <span className="font-semibold">{appName(w.app)}:</span> {w.message}
+            </p>
+          ))}
+          <p className="text-ndp-text-dim">A list that is failing upstream keeps the warning alive until it is fixed or switched off in the app.</p>
+        </div>
+      )}
       <div className="admin-group divide-y divide-white/[0.06]">
         {lists.map((l) => (
           <div key={`${l.app}-${l.id}`} className="admin-row">
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-ndp-text truncate">{l.name}</p>
               <p className="text-xs text-ndp-text-dim truncate">
-                {l.app === 'radarr' ? 'Radarr' : 'Sonarr'} · {l.implementation}
-                {l.autoAdd ? `, ${l.app === 'radarr' ? 'Radarr' : 'Sonarr'} adds from it itself (no filters)` : ', auto-add off'}
+                {appName(l.app)} · {l.implementation}
+                {l.autoAdd ? `, ${appName(l.app)} adds from it itself (no filters)` : ', auto-add off'}
               </p>
             </div>
-            {l.inLeMedia ? <span className="admin-chip bg-emerald-500/15 text-emerald-300">In LeMedia</span>
-              : l.link ? <button type="button" className="btn-secondary !py-1.5 text-sm whitespace-nowrap" onClick={() => setAsk(l)}>Move to LeMedia</button>
-              : <span className="admin-chip">Not supported</span>}
+            <div className="flex items-center gap-2 flex-shrink-0">
+              {l.inLeMedia ? <span className="admin-chip bg-emerald-500/15 text-emerald-300">In LeMedia</span>
+                : l.link ? <button type="button" className="btn-secondary !py-1.5 text-sm whitespace-nowrap" onClick={() => setAsk(l)}>Move to LeMedia</button>
+                : <span className="admin-chip">Not supported</span>}
+              {l.enabled && (
+                <button type="button" className="btn-secondary !py-1.5 text-sm whitespace-nowrap" onClick={() => setDisableAsk(l)}>Disable in {appName(l.app)}</button>
+              )}
+            </div>
           </div>
         ))}
       </div>
       <p className="admin-hint">Moving a list here runs it through LeMedia's filters and switches off Radarr's or Sonarr's own auto-add for it. The list itself stays in Radarr or Sonarr.</p>
       <ConfirmModal open={!!ask} title={`Move ${ask?.name ?? 'this list'} to LeMedia?`} confirmLabel="Move"
-        description={`LeMedia will sync it every few hours through the filters${ask?.autoAdd ? `, and ${ask.app === 'radarr' ? 'Radarr' : 'Sonarr'}'s own auto-add for this list is switched off` : ''}.`}
+        description={`LeMedia will sync it every few hours through the filters${ask?.autoAdd ? `, and ${appName(ask.app)}'s own auto-add for this list is switched off` : ''}.`}
         onClose={() => setAsk(null)}
         onConfirm={async () => {
           if (!ask) return;
           try { await api.post('/admin/lists/arr-lists/adopt', { app: ask.app, id: ask.id }); showToast(`${ask.name} moved to LeMedia`, 'success'); await load(); await onChanged(); }
           catch (err) { toastApiError(err, 'Could not move the list'); }
+        }} />
+      <ConfirmModal open={!!disableAsk} title={`Disable ${disableAsk?.name ?? 'this list'} in ${disableAsk ? appName(disableAsk.app) : 'the app'}?`} confirmLabel="Disable"
+        description={`${disableAsk ? appName(disableAsk.app) : 'The app'} stops fetching this list and its health warning can clear. The list stays in ${disableAsk ? appName(disableAsk.app) : 'its'}'s settings so you can re-enable it there later${disableAsk?.inLeMedia ? '; LeMedia keeps syncing its copy' : ''}.`}
+        onClose={() => setDisableAsk(null)}
+        onConfirm={async () => {
+          if (!disableAsk) return;
+          try { await api.post('/admin/lists/arr-lists/disable', { app: disableAsk.app, id: disableAsk.id }); showToast(`${disableAsk.name} disabled in ${appName(disableAsk.app)}`, 'success'); await load(); }
+          catch (err) { toastApiError(err, 'Could not disable the list'); }
         }} />
     </div>
   );

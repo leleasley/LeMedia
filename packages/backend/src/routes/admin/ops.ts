@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { prisma } from '../../utils/prisma.js';
 import { getZurgConn } from '../../services/zurg/client.js';
 import { getRexConn } from '../../services/rex.js';
+import { arrHealthSummary } from '../../services/arrAdmin.js';
 
 /**
  * Admin → Health: the operational picture in one place — digital-date coverage, list sync,
@@ -11,7 +12,7 @@ import { getRexConn } from '../../services/rex.js';
 export async function opsAdminRoutes(app: FastifyInstance) {
   app.get('/health/overview', async () => {
     const today = new Date().toISOString().slice(0, 10);
-    const [digitalTotal, digitalDated, digitalChecked, digitalUpcoming, subsTotal, subsPaused, deletions] = await Promise.all([
+    const [digitalTotal, digitalDated, digitalChecked, digitalUpcoming, subsTotal, subsPaused, deletions, arrHealth] = await Promise.all([
       prisma.media.count({ where: { mediaType: 'movie' } }),
       prisma.media.count({ where: { mediaType: 'movie', digitalReleaseDate: { not: null } } }),
       prisma.media.count({ where: { mediaType: 'movie', digitalReleaseCheckedAt: { not: null } } }),
@@ -19,6 +20,7 @@ export async function opsAdminRoutes(app: FastifyInstance) {
       prisma.listSubscription.count(),
       prisma.listSubscription.count({ where: { enabled: false } }),
       prisma.deletionAudit.findMany({ orderBy: { createdAt: 'desc' }, take: 15 }),
+      arrHealthSummary(),
     ]);
 
     const jobs = await prisma.cronJob.findMany({
@@ -43,6 +45,7 @@ export async function opsAdminRoutes(app: FastifyInstance) {
       jobs,
       zurg: { configured: !!zurg, name: zurg?.name ?? null, base: zurg?.base ?? null, davMs },
       rex: { configured: !!rex, name: rex?.name ?? null },
+      apps: arrHealth,
       deletions,
     };
   });

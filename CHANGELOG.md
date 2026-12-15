@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.29.0 (2026-12-15)
+
+### New
+- **Admin → Health now shows Radarr, Sonarr and Prowlarr health.** Each configured app lists its
+  version, whether it is answering, and its own warnings and errors (updates, indexers, failed
+  import lists) with a link through to the app. The check is lightweight and cached briefly so
+  opening the page doesn't trigger the heavier *arr overview calls.
+- **List failures are surfaced in the Lists panel.** List-related Radarr/Sonarr health warnings
+  appear above the import-list table, and each enabled list has a **Disable in Radarr/Sonarr**
+  action. Switching a list off in the app clears its health warning while the list stays in
+  LeMedia's own syncing if it is mirrored there; the list can be re-enabled in the app later.
+
+### Fixed
+- **IMDb list errors now explain upstream failures.** A 404 on an IMDb chart no longer claims the
+  list might be private — it says Radarr's list service (`api.radarr.video`) is failing on its
+  chart endpoints, and suggests an MDBList mirror. Per-list URLs still mention that the list may
+  be private, and auth/server failures name the HTTP status. Every variant points at an MDBList
+  mirror as the workaround.
+
 ## 0.28.0 (2026-12-15)
 
 ### New

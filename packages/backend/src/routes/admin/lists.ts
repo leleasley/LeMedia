@@ -1,10 +1,11 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import {
-  ListError, addToCustomList, adoptArrList, arrImportLists, arrChoices, createCustomList, deleteCustomList, deleteSubscription, getJob, getListsSettings,
+  ListError, addToCustomList, adoptArrList, arrImportLists, arrChoices, createCustomList, deleteCustomList, deleteSubscription, disableArrImportList, getJob, getListsSettings,
   getPreview, importMediaHealSubscriptions, listCustomLists, listJobs, listSubscriptions, removeFromCustomList, renameCustomList,
   saveListsSettings, startAdd, tidySubscriptionNames, startPreview, startRetry, startSyncNow, updateSubscription, type AddSettings,
 } from '../../services/lists/engine.js';
 import { prisma } from '../../utils/prisma.js';
+import { arrHealthSummary } from '../../services/arrAdmin.js';
 import { importWweState, pinEvent, saveWweSettings, unpinEvent, wweStatus } from '../../services/lists/wwe.js';
 
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object' as const, properties, required });
@@ -99,7 +100,21 @@ export async function listsAdminRoutes(app: FastifyInstance) {
   }));
 
   // ─── Lists defined inside Radarr / Sonarr ───
-  app.get('/lists/arr-lists', async () => arrImportLists());
+  app.get('/lists/arr-lists', async (request) => {
+    const fresh = (request.query as { fresh?: string }).fresh === '1';
+    const [lists, health] = await Promise.all([arrImportLists(), arrHealthSummary(fresh)]);
+    // Only list-related health (ImportListStatusCheck and friends) belongs beside the lists.
+    const warnings = health.flatMap((h) => h.health
+      .filter((item) => /importlist/i.test(item.source))
+      .map((item) => ({ app: h.app, type: item.type, source: item.source, message: item.message })));
+    return { lists, warnings };
+  });
+  app.post('/lists/arr-lists/disable', {
+    schema: { body: obj({ app: { type: 'string', enum: ['radarr', 'sonarr'] }, id: { type: 'integer' } }, ['app', 'id']) },
+  }, async (request, reply) => run(reply, () => {
+    const b = request.body as { app: 'radarr' | 'sonarr'; id: number };
+    return disableArrImportList(b.app, b.id);
+  }));
   app.post('/lists/arr-lists/adopt', {
     schema: { body: obj({ app: { type: 'string', enum: ['radarr', 'sonarr'] }, id: { type: 'integer' }, enabled: { type: 'boolean' } }, ['app', 'id']) },
   }, async (request, reply) => run(reply, () => {

@@ -228,6 +228,76 @@ export async function overviewAll(fresh = false) {
   return { apps, helper };
 }
 
+// ─── Lightweight health summary (Admin → Health, Lists panel) ─────────
+
+export interface ArrHealthItem { type: string; source: string; message: string; wikiUrl?: string | null }
+export interface ArrHealthSummary {
+  app: ArrApp;
+  name: string;
+  configured: boolean;
+  online: boolean;
+  version: string | null;
+  link: string | null;
+  health: ArrHealthItem[];
+  error?: string;
+}
+
+const healthSummaryCache = new Map<ArrApp, { at: number; data: ArrHealthSummary }>();
+
+/** Health warnings for Radarr/Sonarr/Prowlarr without the heavier overview calls (library
+ *  counts, disks, container lookups). Cached 30 s; failures are reported, never thrown. */
+export async function arrHealthSummary(fresh = false): Promise<ArrHealthSummary[]> {
+  const settings = await readSettings();
+  return Promise.all(ARR_APPS.map(async (app) => {
+    if (!fresh) {
+      const hit = healthSummaryCache.get(app);
+      if (hit && Date.now() - hit.at < 30_000) return hit.data;
+    }
+    const c = await conn(app);
+    if (!c) {
+      const data: ArrHealthSummary = { app, name: NAMES[app], configured: false, online: false, version: null, link: null, health: [] };
+      healthSummaryCache.set(app, { at: Date.now(), data });
+      return data;
+    }
+    const link = settings.links?.[app] ?? c.url;
+    try {
+      const [status, health] = await Promise.all([
+        call<Record<string, any>>(c, 'GET', '/system/status', undefined, 8_000),
+        call<ArrHealthItem[]>(c, 'GET', '/health', undefined, 8_000).catch(() => [] as ArrHealthItem[]),
+      ]);
+      const data: ArrHealthSummary = {
+        app,
+        name: NAMES[app],
+        configured: true,
+        online: true,
+        version: typeof status.version === 'string' ? status.version : null,
+        link,
+        health: (health ?? []).map((h) => ({
+          type: String(h.type ?? 'warning'),
+          source: String(h.source ?? ''),
+          message: String(h.message ?? ''),
+          wikiUrl: h.wikiUrl ?? null,
+        })),
+      };
+      healthSummaryCache.set(app, { at: Date.now(), data });
+      return data;
+    } catch (err) {
+      const data: ArrHealthSummary = {
+        app,
+        name: NAMES[app],
+        configured: true,
+        online: false,
+        version: null,
+        link,
+        health: [],
+        error: err instanceof Error ? err.message : String(err),
+      };
+      healthSummaryCache.set(app, { at: Date.now(), data });
+      return data;
+    }
+  }));
+}
+
 // ─── Jobs (restart / update) ─────────────────────────────────────────
 
 export interface ArrJob { id: string; app: ArrApp; kind: 'restart' | 'update'; status: 'running' | 'done' | 'failed'; phase: string; startedAt: string; finishedAt?: string; error?: string; result?: unknown }

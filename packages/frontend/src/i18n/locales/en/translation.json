@@ -2037,5 +2037,8 @@
   "login.errors.OIDC_NO_EMAIL": "The provider didn't send an email address, so a new account can't be created. Ask an administrator to link your account first.",
   "login.sso_redirecting": "Redirecting to {{provider}}…",
   "login.use_local": "Use another sign-in method",
-  "login.errors.OIDC_LINKED_ELSEWHERE": "That identity is already linked to another LeMedia account. Unlink it there first, or sign in with that account."
+  "login.errors.OIDC_LINKED_ELSEWHERE": "That identity is already linked to another LeMedia account. Unlink it there first, or sign in with that account.",
+  "admin.health.apps_title": "Apps",
+  "admin.health.app_ok": "No health warnings",
+  "admin.health.app_offline": "Not answering"
 }

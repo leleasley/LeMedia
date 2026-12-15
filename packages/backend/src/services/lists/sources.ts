@@ -6,6 +6,7 @@
  * never fetched as-is (SSRF guard). Responses are size-capped and redirects are refused.
  */
 import { getTmdbApi } from '../tmdb.js';
+import { imdbServiceErrorMessage } from './imdbError.js';
 
 export type ItemType = 'movie' | 'show';
 
@@ -543,7 +544,15 @@ async function fetchCinemeta(src: ListSource) {
 
 async function fetchImdb(src: ListSource) {
   // Full movie records (credits, translations...), so a 250-title chart is ~10 MB.
-  const data = await getJson(src.apiUrl, 'Radarr list service', {}, { notFound: 'IMDb list not found (is it public?)', maxBytes: 32 * 1024 * 1024 });
+  let data: unknown;
+  try {
+    data = await getJson(src.apiUrl, 'Radarr list service', {}, { notFound: imdbServiceErrorMessage(src.term, 404), maxBytes: 32 * 1024 * 1024 });
+  } catch (err) {
+    const msg = (err as Error).message;
+    const status = /^Radarr list service answered HTTP (\d+)$/.exec(msg)?.[1];
+    if (status) throw new ListError(imdbServiceErrorMessage(src.term, Number(status)));
+    throw err;
+  }
   if (!Array.isArray(data)) throw new ListError('Radarr list service returned an unexpected response');
   const c = new Collector();
   for (const row of data) {

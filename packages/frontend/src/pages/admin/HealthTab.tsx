@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Activity, HardDrive, HeartPulse, ListPlus, RefreshCw, Trash2 } from 'lucide-react';
+import { Activity, HardDrive, HeartPulse, ListPlus, RefreshCw, Server, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
 import { showToast, toastApiError } from '@/utils/toast';
 import { AdminTabLayout } from './AdminTabLayout';
@@ -22,12 +22,24 @@ interface Deletion {
   detail: string | null;
   createdAt: string;
 }
+interface ArrHealthItem { type: string; source: string; message: string }
+interface ArrHealth {
+  app: string;
+  name: string;
+  configured: boolean;
+  online: boolean;
+  version: string | null;
+  link: string | null;
+  health: ArrHealthItem[];
+  error?: string;
+}
 interface Overview {
   digital: { total: number; dated: number; checked: number; upcoming: number };
   lists: { total: number; paused: number };
   jobs: Job[];
   zurg: { configured: boolean; name: string | null; base: string | null; davMs: number | null };
   rex: { configured: boolean; name: string | null };
+  apps: ArrHealth[];
   deletions: Deletion[];
 }
 
@@ -120,6 +132,45 @@ export function HealthTab() {
                 </div>
               );
             })}
+          </div>
+        </section>
+
+        <section>
+          <h3 className="admin-group-label">{t('admin.health.apps_title', 'Apps')}</h3>
+          <div className="admin-group divide-y divide-white/[0.06]">
+            {(data.apps ?? []).map((a) => (
+              <div key={a.app} className="admin-row items-start">
+                <span className="admin-icon-tile"><Server className="w-4 h-4" /></span>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {a.link ? (
+                      <a href={a.link} target="_blank" rel="noreferrer" className="text-[15px] font-medium text-ndp-text hover:text-ndp-accent">{a.name}</a>
+                    ) : (
+                      <span className="text-[15px] font-medium text-ndp-text">{a.name}</span>
+                    )}
+                    {a.version && <span className="text-[11px] text-ndp-text-dim">{a.version}</span>}
+                  </div>
+                  {!a.configured ? (
+                    <p className="text-xs text-ndp-text-dim mt-0.5">{t('admin.health.not_configured', 'not configured')}</p>
+                  ) : !a.online ? (
+                    <p className="text-xs text-ndp-danger mt-0.5">
+                      {t('admin.health.app_offline', 'Not answering')}{a.error ? ` · ${a.error}` : ''}
+                    </p>
+                  ) : a.health.length === 0 ? (
+                    <p className="text-xs text-emerald-300 mt-0.5">{t('admin.health.app_ok', 'No health warnings')}</p>
+                  ) : (
+                    <ul className="mt-1 space-y-1">
+                      {a.health.map((h, i) => (
+                        <li key={`${h.source}-${i}`} className={`text-xs ${h.type === 'error' ? 'text-ndp-danger' : h.type === 'warning' ? 'text-ndp-warning' : 'text-ndp-text-muted'}`}>
+                          {h.message}
+                          {h.source ? <span className="text-ndp-text-dim"> · {h.source}</span> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            ))}
           </div>
         </section>
 
