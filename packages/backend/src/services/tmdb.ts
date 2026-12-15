@@ -313,11 +313,15 @@ export async function getUpcomingMovies(page = 1, lang?: string) {
 export async function searchMulti(query: string, page = 1, lang?: string) {
   const l = normalizeLang(lang);
   return cachedRequest(`search:${query}:${page}:${l}`, async () => {
-    let q = query.trim();
-    const { data } = await getTmdbApi(l).get('/search/multi', { params: { query: q, page } });
+    const q = query.trim();
+    // Search is interactive: a stalled page should fail fast so the caller's budget can return
+    // partial results, and a retry would only add another long wait behind the user's keystroke.
+    const options = { params: { query: q, page }, timeout: 4000, __noRetry: true };
+    const { data } = await getTmdbApi(l).get('/search/multi', options);
     // Fallback: short queries (< 3 chars) get 0 results from TMDB. Append wildcard for prefix match.
     if ((data.results || []).length === 0 && q.length < 3 && !q.endsWith('*')) {
-      const { data: retry } = await getTmdbApi(l).get('/search/multi', { params: { query: q + '*', page } });
+      const retryOptions = { params: { query: q + '*', page }, timeout: 4000, __noRetry: true };
+      const { data: retry } = await getTmdbApi(l).get('/search/multi', retryOptions);
       return retry;
     }
     return data;

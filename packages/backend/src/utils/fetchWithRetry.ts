@@ -65,8 +65,8 @@ export function attachAxiosRetry<I extends {
   request: (config: any) => Promise<unknown>;
 }>(instance: I, label: string, backoffMs = 500): I {
   instance.interceptors.response.use(undefined, async (err: unknown) => {
-    const e = err as { config?: { __retried?: boolean } };
-    if (!e.config || e.config.__retried || !isRetryable(err)) throw err;
+    const e = err as { config?: { __retried?: boolean; __noRetry?: boolean } };
+    if (!e.config || e.config.__noRetry || e.config.__retried || !isRetryable(err)) throw err;
     e.config.__retried = true;
     // eslint-disable-next-line no-console
     console.warn(`[${label}] retryable failure, retrying in ${backoffMs}ms`, (err as LooseErrorResponse).response?.status ?? (err as LooseErrorResponse).code);

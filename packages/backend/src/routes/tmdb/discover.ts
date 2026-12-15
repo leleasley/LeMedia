@@ -9,6 +9,7 @@ import {
   getMovieCollection,
 } from '../../services/tmdb.js';
 import { fetchList } from './helpers.js';
+import { waitAtMost } from '../../utils/asyncTasks.js';
 
 /**
  * Search + discover endpoints. Search goes through TMDB's multi-search; discover is either
@@ -20,10 +21,19 @@ const SEARCH_MERGED_CAP = 40;
 /** How many of a person's credits to inline when the query is their name. TMDB's
  *  `known_for` only carries ~8 titles; the full filmography is what people actually want. */
 const PERSON_CREDITS_CAP = 30;
+/** How many surfaced people get a full filmography lookup. Each is a heavy TMDB call, and TMDB
+ *  slows bursts hard: beyond ~8 concurrent requests, extra calls queue in 0.6–5 s waves. */
+const PERSON_PREFETCH_CAP = 2;
+/** Budget for the optional enrichment phase (collections + person filmographies). Anything
+ *  slower is skipped rather than holding the whole search response. */
+const SEARCH_ENRICH_BUDGET_MS = 1200;
+/** The search pages are the essential part — wait at most this long for them and use whichever
+ *  pages already arrived instead of hanging on one stalled TMDB request. */
+const SEARCH_PAGES_BUDGET_MS = 4000;
 
 type SearchResultLite = { id: number; media_type?: string; [k: string]: unknown };
 
-type SearchPersonLite = SearchResultLite & { name?: string; known_for?: SearchResultLite[] };
+type SearchPersonLite = SearchResultLite & { name?: string; known_for?: SearchResultLite[]; profile_path?: string | null; popularity?: number };
 
 /** First N TMDB search pages merged, requestable types only, deduped, capped. Each page
  *  is cached individually by `searchMulti` (1h), so repeat queries cost no extra TMDB calls. */
@@ -33,9 +43,23 @@ const PEOPLE_CAP = 8;
 const PEOPLE_MIN_POPULARITY = 1.5;
 
 async function searchMultiMerged(query: string, lang: string) {
-  const pages = await Promise.all(
-    Array.from({ length: SEARCH_MERGED_PAGES }, (_, i) => searchMulti(query, i + 1, lang)),
+  const pageData: (Awaited<ReturnType<typeof searchMulti>> | null)[] = new Array(SEARCH_MERGED_PAGES).fill(null);
+  let firstError: unknown = null;
+  const allPages = Promise.all(
+    Array.from({ length: SEARCH_MERGED_PAGES }, (_, i) => searchMulti(query, i + 1, lang).then(
+      (data) => { pageData[i] = data; },
+      (err) => { firstError ??= err; },
+    )),
   );
+  // Wait for the pages within a budget; a stalled page no longer holds the response hostage.
+  await waitAtMost(allPages, SEARCH_PAGES_BUDGET_MS);
+  const pages = pageData.filter((p): p is NonNullable<typeof p> => p !== null);
+  if (pages.length === 0) throw firstError ?? new Error('TMDB search timed out');
+
+  // Every optional lookup below shares one budget: results must come back promptly even when
+  // TMDB is slow; missing collection grouping simply means those results stay in the flat grid.
+  const enrichDeadline = Date.now() + SEARCH_ENRICH_BUDGET_MS;
+
   const seen = new Set<string>();
   const results: SearchResultLite[] = [];
   // Matched people, surfaced separately so the UI can offer "People" alongside the titles
@@ -71,17 +95,23 @@ async function searchMultiMerged(query: string, lang: string) {
     return pending;
   };
 
-  // Kick off every person's filmography lookup up front, in parallel — awaiting them one by
-  // one inside the loop below made name searches wait on several sequential TMDB calls.
-  for (const pageData of pages) {
-    for (const r of ((pageData.results ?? []) as SearchPersonLite[])) {
-      if (r.media_type === 'person' && Array.isArray(r.known_for) && typeof r.id === 'number') void creditsFor(r.id);
+  // Prefetch filmographies only for the first few notable people actually surfaced below.
+  // Previously every person hit on every page fetched a detail payload (combined credits is a
+  // large response), which by itself exceeded TMDB's burst allowance.
+  const prefetchPeople = new Set<number>();
+  for (const page of pages) {
+    for (const r of ((page.results ?? []) as SearchPersonLite[])) {
+      if (prefetchPeople.size >= PERSON_PREFETCH_CAP) break;
+      if (r.media_type !== 'person' || typeof r.id !== 'number' || !Array.isArray(r.known_for)) continue;
+      if (!r.profile_path || (r.popularity ?? 0) < PEOPLE_MIN_POPULARITY || prefetchPeople.has(r.id)) continue;
+      prefetchPeople.add(r.id);
+      void creditsFor(r.id);
     }
   }
 
-  for (const pageData of pages) {
-    for (const r of ((pageData.results ?? []) as SearchPersonLite[])) {
-      const pr = r as SearchPersonLite & { profile_path?: string | null; known_for_department?: string | null; popularity?: number };
+  for (const page of pages) {
+    for (const r of ((page.results ?? []) as SearchPersonLite[])) {
+      const pr = r as SearchPersonLite & { known_for_department?: string | null };
       // Only notable people: TMDB name matches are noisy ("dune" → dozens of uncredited
       // crew), so require a photo and a minimum popularity before surfacing someone.
       if (r.media_type === 'person' && typeof r.id === 'number' && people.length < PEOPLE_CAP
@@ -92,14 +122,16 @@ async function searchMultiMerged(query: string, lang: string) {
         // Name match (actor/director/crew): inline their credits at this relevance position
         // so a name search yields requestable films instead of an empty grid.
         for (const k of r.known_for) push({ ...k, via_person: r.name ?? null });
-        // …then their fuller filmography, minus anything already in the grid.
-        const credits = await creditsFor(r.id);
-        for (const c of credits) {
-          if (c.media_type !== 'movie' && c.media_type !== 'tv') continue;
-          const key = `${c.media_type}:${c.id}`;
-          if (seen.has(key)) continue;
-          push({ ...c, via_person: r.name ?? null });
-          if (results.length >= SEARCH_MERGED_CAP) break;
+        // …then their fuller filmography for prefetched people, minus anything already shown.
+        if (prefetchPeople.has(r.id)) {
+          const credits = await waitAtMost(creditsFor(r.id), enrichDeadline - Date.now()) ?? [];
+          for (const c of credits) {
+            if (c.media_type !== 'movie' && c.media_type !== 'tv') continue;
+            const key = `${c.media_type}:${c.id}`;
+            if (seen.has(key)) continue;
+            push({ ...c, via_person: r.name ?? null });
+            if (results.length >= SEARCH_MERGED_CAP) break;
+          }
         }
       } else {
         push(r);
@@ -108,15 +140,16 @@ async function searchMultiMerged(query: string, lang: string) {
     }
     if (results.length >= SEARCH_MERGED_CAP) break;
   }
-  await attachCollections(results, lang);
+  await waitAtMost(attachCollections(results, lang), enrichDeadline - Date.now());
   // Delivered as one bundle — totals describe the bundle, not TMDB's global counts.
   return { results, people, total_results: results.length, total_pages: 1, page: 1 };
 }
 
-/** How many top movies to look up a franchise for. TMDB's search payload carries no
- *  collection information, so the grid has to ask separately; these run in parallel and are
- *  cached for a week, so a repeat search costs nothing. */
-const COLLECTION_LOOKUP_CAP = 10;
+/** How many leading movies to look up a franchise for. TMDB's search payload carries no
+ *  collection information, so the grid has to ask separately; capped low because these run in
+ *  parallel right after the search pages and TMDB queues bursts past ~8 concurrent requests.
+ *  Cached for a week, so a repeat search costs nothing. */
+const COLLECTION_LOOKUP_CAP = 6;
 
 /** Attach `belongs_to_collection` to the leading movies so the UI can group a franchise
  *  search into one row per collection. Non-fatal: a failure just means no grouping. */

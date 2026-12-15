@@ -5,6 +5,7 @@ import { getMovieDetails, getTvDetails, isMatureRating } from '../../services/tm
 import { trackKeywordsFromDetails } from '../../services/sync/keywordSync.js';
 import { getNsfwKeywordIds } from '../../utils/nsfwKeywords.js';
 import { mediaKey } from '../../utils/mediaKey.js';
+import { KeyedSerialQueue } from '../../utils/asyncTasks.js';
 
 export const pageQuerySchema = {
   type: 'object' as const,
@@ -25,6 +26,13 @@ export const idParamSchema = {
 export function getLang(request: FastifyRequest): string {
   return (request.headers['accept-language'] || '').split(',')[0]?.split('-')[0] || 'en';
 }
+
+/**
+ * One-at-a-time queue for background NSFW hydration. Firing a heavy detail lookup for every
+ * unknown result in parallel (up to 20 per cold search) blew past TMDB's burst allowance and
+ * queued the user's next search behind them.
+ */
+const hydrationQueue = new KeyedSerialQueue();
 
 /**
  * Check NSFW status for a page of TMDB results — DB first (fast path), TMDB fallback for
@@ -83,14 +91,15 @@ export async function flagNsfwFromDb(
     ...stale,
   ];
   if (missing.length > 0 && lang) {
-    void Promise.allSettled(
-      missing.map(async (item) => {
+    for (const item of missing.slice(0, 20)) {
+      const queueKey = `${item.mediaType}:${item.tmdbId}:${lang}`;
+      hydrationQueue.enqueue(queueKey, async () => {
         const details = item.mediaType === 'movie'
           ? await getMovieDetails(item.tmdbId, lang)
           : await getTvDetails(item.tmdbId, lang);
         await trackKeywordsFromDetails(item.tmdbId, item.mediaType, details).catch(() => { /* background hydration */ });
-      }),
-    );
+      });
+    }
   }
 
   return nsfwIds;

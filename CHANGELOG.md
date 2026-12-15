@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.29.1 (2026-12-15)
+
+### Fixed
+- **Cold search is fast again.** A first-time search fanned out far more TMDB requests than TMDB
+  accepts at once: three search pages, up to ten movie-collection lookups, a full filmography
+  lookup for every person hit, and up to twenty background detail fetches for NSFW flagging.
+  Past roughly eight concurrent requests TMDB queues calls into multi-second waves, so the search
+  response waited on the slowest lookup (often 5–16 seconds) and the next query queued behind
+  the background hydration.
+  - The search pages are awaited with a bounded budget (4 s); if one stalls, the pages that
+    arrived are used instead of failing the whole search.
+  - Optional enrichment (collection grouping and person filmographies) shares a 1.2 s budget
+    after the search pages: whichever lookups finish in time are included, the rest are skipped.
+  - Only the first two surfaced people get a filmography lookup, and collection lookups are
+    capped at six, keeping the chase under TMDB's burst limit.
+  - Background NSFW hydration now runs through a serial, deduplicated queue (one TMDB lookup at
+    a time) instead of firing up to twenty parallel detail requests per search.
+  - Search pages use a 4 s timeout and are not retried, so a stalled page costs seconds rather
+    than the previous 10 s timeout plus retry.
+
 ## 0.29.0 (2026-12-15)
 
 ### New
