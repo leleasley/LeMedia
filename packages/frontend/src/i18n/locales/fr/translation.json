@@ -1992,5 +1992,8 @@
   "login.errors.OIDC_LINKED_ELSEWHERE": "Cette identité est déjà liée à un autre compte LeMedia. Déliez-la d’abord, ou connectez-vous avec ce compte.",
   "admin.health.apps_title": "Applications",
   "admin.health.app_ok": "Aucun avertissement",
-  "admin.health.app_offline": "Ne répond pas"
+  "admin.health.app_offline": "Ne répond pas",
+  "media.collection_request_failed": "Impossible de demander la collection",
+  "media.requested_failed_count": "{{failed}} n’ont pas pu être envoyés — nouvelle tentative automatique",
+  "media.collection_quota_reached": "Limite quotidienne de demandes atteinte — les titres restants ont été ignorés"
 }

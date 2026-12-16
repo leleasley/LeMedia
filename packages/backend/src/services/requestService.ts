@@ -316,7 +316,7 @@ async function sendToArrService(
     logEvent('warn', 'Request', `Could not clear an import-list exclusion for "${media.title}": ${String(err)}`);
   });
 
-  const adoptedId: number | null = await client.addMedia({
+  const addOptions = {
     title: media.title,
     externalId: externalId ?? (0 as unknown as number),
     qualityProfileId: profileId,
@@ -324,12 +324,27 @@ async function sendToArrService(
     tags,
     seasons,
     seriesType: ctx.ruleMatch?.seriesType as string | undefined,
-  }).then(
+  };
+  const attemptAdd = (): Promise<number | null> => client.addMedia(addOptions).then(
     () => null,
     (err: unknown) => resolveAddConflict(
       client, err, { title: media.title, externalId, rootFolderPath: folderPath },
     ),
   );
+  let adoptedId: number | null;
+  try {
+    adoptedId = await attemptAdd();
+  } catch (err) {
+    // Radarr occasionally rejects a fresh add with 409 "UNIQUE constraint failed:
+    // MovieMetadata.TmdbId" while a metadata row from an interrupted/racing add is present.
+    // Adopt the movie if it actually landed; otherwise retry once after a beat. Before this,
+    // the failure sat until the 30-minute retry job picked it up.
+    if (err instanceof ArrPathConflictError || !axios.isAxiosError(err) || err.response?.status !== 409) throw err;
+    const landed = await client.findByExternalId(externalId).catch(() => null);
+    if (landed?.id) return landed.id;
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    adoptedId = await attemptAdd();
+  }
   if (adoptedId !== null) return adoptedId;
   // addMedia returns void, so look the fresh record up by its external id (one call) and claim
   // it now. Without this the id stayed null until the next *arr sync (up to 30 min), and
@@ -459,6 +474,16 @@ export interface CreateRequestInput {
   skipPluginGuard?: boolean;
 }
 
+/** How many requests the user may still create today (null = unlimited). Admins are exempt. */
+export async function getRequestQuota(user: { id: number; role: string }): Promise<{ limit: number; used: number; remaining: number | null }> {
+  const quota = (await getAppSettings())?.requestQuotaPerDay ?? 0;
+  if (quota <= 0 || user.role === 'admin') return { limit: 0, used: 0, remaining: null };
+  const used = await prisma.mediaRequest.count({
+    where: { userId: user.id, createdAt: { gte: new Date(Date.now() - 86400_000) }, status: { notIn: ['declined', 'deleted'] } },
+  });
+  return { limit: quota, used, remaining: Math.max(0, quota - used) };
+}
+
 /** Unified create-request pipeline: validation → pluginGuard → blacklist → findOrCreateMedia
  *  → dedup → quality gate → row create → sendToService (if autoApproved) → status flip →
  *  safeNotify / safeUserNotify / logEvent. Shared by the HTTP handler and the plugin context
@@ -474,15 +499,9 @@ export async function createUserRequest(input: CreateRequestInput): Promise<Crea
 
   // Daily quota (non-admins only). Checked before anything is written so the refusal is clean.
   if (user.role !== 'admin') {
-    const quota = (await getAppSettings())?.requestQuotaPerDay ?? 0;
-    if (quota > 0) {
-      const since = new Date(Date.now() - 86400_000);
-      const used = await prisma.mediaRequest.count({
-        where: { userId: user.id, createdAt: { gte: since }, status: { notIn: ['declined', 'deleted'] } },
-      });
-      if (used >= quota) {
-        return { ok: false, status: 429, code: 'QUOTA_REACHED', error: `Daily request limit reached (${quota} per 24 hours). Try again later.` };
-      }
+    const quota = await getRequestQuota(user);
+    if (quota.limit > 0 && (quota.remaining ?? 0) <= 0) {
+      return { ok: false, status: 429, code: 'QUOTA_REACHED', error: `Daily request limit reached (${quota.limit} per 24 hours). Try again later.` };
     }
   }
 
@@ -693,15 +712,21 @@ async function recordRequestDispatch(
 // Collection requests
 // ---------------------------------------------------------------------------
 
+/** Outcome of one title inside a collection request: `requested` = request row created (sent,
+ * pending approval, or waiting for the retry job); `failed` = row created but dispatch failed;
+ * `skipped` = already handled / filtered / disabled. */
+export type CollectionMovieOutcome = 'requested' | 'failed' | 'skipped';
+
 export async function requestCollectionMovie(
   movieTmdbId: number,
   user: { id: number; role: string },
-): Promise<boolean> {
+  username = 'User',
+): Promise<CollectionMovieOutcome> {
   const settings = await getAppSettings();
-  if (settings?.requestsEnabled === false) return false;
+  if (settings?.requestsEnabled === false) return 'skipped';
 
   const bl = await isBlacklisted(movieTmdbId, 'movie');
-  if (bl.blacklisted) return false;
+  if (bl.blacklisted) return 'skipped';
 
   const existingRequest = await prisma.mediaRequest.findFirst({
     where: {
@@ -709,14 +734,14 @@ export async function requestCollectionMovie(
       status: { in: [...ACTIVE_REQUEST_STATUSES, 'available'] },
     },
   });
-  if (existingRequest) return false;
+  if (existingRequest) return 'skipped';
 
   const dbMedia = await prisma.media.findUnique({
     where: { tmdbId_mediaType: { tmdbId: movieTmdbId, mediaType: 'movie' } },
   });
-  if (dbMedia?.statusCategory === 'AVAILABLE') return false;
+  if (dbMedia?.statusCategory === 'AVAILABLE') return 'skipped';
   // Same check as a single request: the media server may hold it without a synced row.
-  if (isInMediaServerLibrary('movie', movieTmdbId, null)) return false;
+  if (isInMediaServerLibrary('movie', movieTmdbId, null)) return 'skipped';
 
   const media = dbMedia ?? await findOrCreateMedia(movieTmdbId, 'movie');
   const targetDmm = await selectedDmmService();
@@ -726,7 +751,7 @@ export async function requestCollectionMovie(
   const exclusion = targetDmm ? null : await findExclusion('movie', movieTmdbId, media.tvdbId);
   const excluded = !!exclusion;
   const approval = await resolveRequestApproval(user.role, settings?.autoApproveRequests ?? false);
-  if (!approval.ok) return false;
+  if (!approval.ok) return 'skipped';
   const autoApprove = approval.autoApprove && (!excluded || user.role === ADMIN_ROLE);
   const collectionInitialStatus: RequestStatusKind = autoApprove ? 'approved' : 'pending';
   const req = await transitionRequestStatus(
@@ -744,6 +769,8 @@ export async function requestCollectionMovie(
     }),
   );
 
+  logEvent('info', 'Request', `${username} requested "${media.title}" (collection)`);
+
   if (autoApprove) {
     const tagName = await getUserTagName(user.id);
     const outcome = await sendToService(media, 'movie', tagName, user.id, undefined, undefined, undefined, [], null, targetDmm?.id);
@@ -753,10 +780,11 @@ export async function requestCollectionMovie(
         { requestId: req.id, from: collectionInitialStatus, to: nextStatus, why: outcome === 'conflict' ? 'dispatch-conflict' : 'dispatch-failed' },
         () => prisma.mediaRequest.update({ where: { id: req.id }, data: { status: nextStatus } }),
       );
+      return 'failed';
     }
   }
 
-  return true;
+  return 'requested';
 }
 
 // ---------------------------------------------------------------------------

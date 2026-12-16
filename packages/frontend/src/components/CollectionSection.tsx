@@ -1,15 +1,24 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import MediaLink from './MediaLink';
 import { useTranslation } from 'react-i18next';
-import { Check, Loader2, Plus, Film } from 'lucide-react';
+import { Check, Clock, Film, Plus, Loader2 } from 'lucide-react';
 import { clsx } from 'clsx';
 import api, { posterUrl } from '@/lib/api';
+import { toastApiError } from '@/utils/toast';
 import { ACTIVE_REQUEST_STATUSES, type MediaStateCategory, type RequestStatus } from '@lemedia/shared';
 import { MediaStateBadge } from '@/utils/mediaStateDisplay';
 import type { TmdbMedia } from '@/types';
 
 interface Props {
   collection: { id: number; name: string; poster_path: string | null };
+}
+
+interface CollectionRequestResult {
+  requested: number;
+  skipped: number;
+  failed?: number;
+  total: number;
+  quotaReached?: boolean;
 }
 
 export default function CollectionSection({ collection }: Readonly<Props>) {
@@ -19,35 +28,56 @@ export default function CollectionSection({ collection }: Readonly<Props>) {
   const [loading, setLoading] = useState(true);
   const [statusesLoaded, setStatusesLoaded] = useState(false);
   const [requesting, setRequesting] = useState(false);
-  const [result, setResult] = useState<{ requested: number; skipped: number; total: number } | null>(null);
+  const [result, setResult] = useState<CollectionRequestResult | null>(null);
+
+  const refreshStatuses = useCallback(async (movies: TmdbMedia[]) => {
+    if (movies.length === 0) {
+      setStatusesLoaded(true);
+      return;
+    }
+    try {
+      const { data: statusData } = await api.post('/media/batch-status', {
+        ids: movies.map((m: TmdbMedia) => ({ tmdbId: m.id, mediaType: 'movie' })),
+      });
+      setStatuses(statusData);
+    } catch (err) {
+      console.warn('[CollectionSection] batch-status item failed', err);
+    } finally {
+      setStatusesLoaded(true);
+    }
+  }, []);
 
   useEffect(() => {
+    let active = true;
     setStatusesLoaded(false);
+    setResult(null);
     api.get(`/tmdb/collection/${collection.id}`)
       .then(async ({ data }) => {
+        if (!active) return;
         const movies = data.parts?.map((p: TmdbMedia) => ({ ...p, media_type: 'movie' })) || [];
         setParts(movies);
-        if (movies.length > 0) {
-          try {
-            const { data: statusData } = await api.post('/media/batch-status', {
-              ids: movies.map((m: TmdbMedia) => ({ tmdbId: m.id, mediaType: 'movie' })),
-            });
-            setStatuses(statusData);
-            setStatusesLoaded(true);
-          } catch (err) { console.warn("[CollectionSection] batch-status item failed", err); }
-        }
+        await refreshStatuses(movies);
       })
-      .catch(console.error)
-      .finally(() => setLoading(false));
-  }, [collection.id]);
+      .catch((err) => {
+        console.error(err);
+        if (active) setStatusesLoaded(true);
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [collection.id, refreshStatuses]);
 
   const requestAll = async () => {
     setRequesting(true);
     try {
-      const { data } = await api.post('/requests/collection', { collectionId: collection.id });
+      const { data } = await api.post<CollectionRequestResult>('/requests/collection', { collectionId: collection.id });
       setResult(data);
-    } catch (err) { console.error(err); }
-    finally { setRequesting(false); }
+      // Refresh the cards right away so the badges reflect the requests that were just created.
+      await refreshStatuses(parts);
+    } catch (err) {
+      toastApiError(err, t('media.collection_request_failed', 'Could not request the collection'));
+    } finally {
+      setRequesting(false);
+    }
   };
 
   const availableCount = parts.filter((p) => statuses[`movie:${p.id}`]?.statusCategory === 'AVAILABLE').length;
@@ -59,6 +89,7 @@ export default function CollectionSection({ collection }: Readonly<Props>) {
   const allHandled = totalCount > 0 && handledCount === totalCount;
   const allAvailable = totalCount > 0 && availableCount === totalCount;
   const someHandled = handledCount > 0 && handledCount < totalCount;
+  const failedCount = result?.failed ?? 0;
 
   const buttonLabel = result
     ? t('media.requested_count', { requested: result.requested, skipped: result.skipped })
@@ -79,21 +110,31 @@ export default function CollectionSection({ collection }: Readonly<Props>) {
             <span className="text-xs text-ndp-text-dim flex-shrink-0">{statusesLoaded ? t('media.collection_available_count', '{{available}} of {{total}} available', { available: availableCount, total: totalCount }) : '—'}</span>
           )}
         </div>
-        {!allAvailable && (
-          <button onClick={requestAll} disabled={requesting || !!result || allHandled}
+        {!loading && parts.length > 0 && !allAvailable && (
+          <button onClick={requestAll} disabled={requesting || !statusesLoaded || !!result || allHandled}
             className={clsx('text-sm flex items-center gap-2 flex-shrink-0',
               allHandled ? 'btn-secondary opacity-60 cursor-default' : result ? 'btn-success cursor-default' : someHandled ? 'btn-secondary' : 'btn-primary'
             )}>
-            {requesting ? <Loader2 className="w-4 h-4 animate-spin" /> : result ? <Check className="w-4 h-4" /> : allHandled ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+            {requesting ? <Loader2 className="w-4 h-4 animate-spin" /> : result ? <Check className="w-4 h-4" /> : allHandled ? <Clock className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
             {buttonLabel}
           </button>
         )}
-        {allAvailable && (
+        {!loading && parts.length > 0 && allAvailable && (
           <span className="btn-success cursor-default text-sm flex items-center gap-2 flex-shrink-0">
             <Check className="w-4 h-4" /> {t('media.collection_complete')}
           </span>
         )}
       </div>
+      {failedCount > 0 && (
+        <p className="text-xs text-ndp-warning -mt-2 mb-3">
+          {t('media.requested_failed_count', '{{failed}} failed to send — they will be retried automatically', { failed: failedCount })}
+        </p>
+      )}
+      {result?.quotaReached && (
+        <p className="text-xs text-ndp-warning -mt-2 mb-3">
+          {t('media.collection_quota_reached', 'Daily request limit reached — the remaining titles were skipped')}
+        </p>
+      )}
       {!loading && parts.length > 0 && (
         <div className="flex gap-3 overflow-x-auto pb-2" style={{ scrollbarWidth: 'none' }}>
           {parts.map((movie) => {

@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { attachAxiosRetry } from '../utils/fetchWithRetry.js';
 import { getCachedEntry, setCache } from '../utils/cache.js';
+import { classifyTmdbToken } from '../utils/tmdbAuth.js';
 
 const TMDB_BASE = 'https://api.themoviedb.org/3';
 // Public read-only TMDB v4 token (scopes: api_read) — not a secret. Shipped as a fallback so
@@ -8,8 +9,8 @@ const TMDB_BASE = 'https://api.themoviedb.org/3';
 // throttling or revocation by TMDB. Admins should set TMDB_API_TOKEN to use their own.
 // NOSONAR + codeql/jwt-token alerts on the built artefact are dismissed in the UI.
 const TMDB_DEFAULT_TOKEN = 'eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkODg0ZWJlNzE0NTU4NWI0ZDZkYTAzNDVlM2NjMDcyMiIsIm5iZiI6MTU0NzI5NzAxOS41MjgsInN1YiI6IjVjMzllMGZiYzNhMzY4MDg0ZjQ2YTE1YyIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.0HM5S5_3ufPtWrzU_zt7ZNEFKinftqAq1n9Nk3y0eOw';
-const TMDB_TOKEN = process.env.TMDB_API_TOKEN || TMDB_DEFAULT_TOKEN;
-if (!process.env.TMDB_API_TOKEN) {
+const TMDB_CREDENTIAL = classifyTmdbToken(process.env.TMDB_API_TOKEN, TMDB_DEFAULT_TOKEN);
+if (!process.env.TMDB_API_TOKEN?.trim()) {
   // eslint-disable-next-line no-console
   console.warn('[TMDB] No TMDB_API_TOKEN set, falling back to the bundled public token. ' +
     'Get your own at https://www.themoviedb.org/settings/api to avoid shared rate limits.');
@@ -64,16 +65,24 @@ function toTmdbLocale(lang: string): string {
 }
 
 export function getTmdbApi(lang = DEFAULT_LANG) {
+  const v3 = TMDB_CREDENTIAL.mode === 'v3_api_key';
   const instance = axios.create({
     baseURL: TMDB_BASE,
     timeout: 10000,
-    headers: {
-      Authorization: `Bearer ${TMDB_TOKEN}`,
-    },
+    headers: v3 ? {} : { Authorization: `Bearer ${TMDB_CREDENTIAL.token}` },
     params: {
       language: toTmdbLocale(lang),
+      ...(v3 ? { api_key: TMDB_CREDENTIAL.token } : {}),
     },
   });
+  if (v3) {
+    // A request-level `params` object can replace the instance defaults, which would silently
+    // drop api_key. Re-attach it on every request (and keep language when a caller replaced it).
+    instance.interceptors.request.use((config) => {
+      config.params = { language: toTmdbLocale(lang), ...(config.params ?? {}), api_key: TMDB_CREDENTIAL.token };
+      return config;
+    });
+  }
   // Transient-error retry: a 503 or cloudflare hiccup doesn't kill the waiting row.
   return attachAxiosRetry(instance, 'TMDB');
 }

@@ -2040,5 +2040,8 @@
   "login.errors.OIDC_LINKED_ELSEWHERE": "That identity is already linked to another LeMedia account. Unlink it there first, or sign in with that account.",
   "admin.health.apps_title": "Apps",
   "admin.health.app_ok": "No health warnings",
-  "admin.health.app_offline": "Not answering"
+  "admin.health.app_offline": "Not answering",
+  "media.collection_request_failed": "Could not request the collection",
+  "media.requested_failed_count": "{{failed}} failed to send — they will be retried automatically",
+  "media.collection_quota_reached": "Daily request limit reached — the remaining titles were skipped"
 }

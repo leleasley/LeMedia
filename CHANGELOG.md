@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.29.2 (2026-12-16)
+
+### Fixed
+- **Collection requests handle failures and partial sends properly.** Previously a title whose
+  send to Radarr failed was still counted as requested, the error was never shown, the cards kept
+  their old badges, and a title rejected by Radarr with `409 UNIQUE constraint failed:
+  MovieMetadata.TmdbId` stayed failed until the half-hourly retry job.
+  - A transient Radarr 409 on add now adopts the movie if it landed and otherwise retries the add
+    once immediately, instead of waiting for the retry job.
+  - The collection response separates `requested`, `failed` and `skipped`; the collection panel
+    refreshes each card's status right after the request and shows a warning for failures and for
+    a daily quota cut-off. Errors from the request itself are surfaced in a toast instead of only
+    the console.
+  - Collection requests now count against the per-user daily quota and write a request log entry
+    per title.
+  - The "Collection in progress" button no longer shows a spinner that could look stuck, and the
+    request button stays disabled until the collection's statuses have loaded.
+- **`TMDB_API_TOKEN` accepts either TMDB credential style.** A 32-character v3 API key is sent as
+  `api_key`, and a v4 read access token continues to be sent as a bearer token. Configuring a v3
+  key as a bearer token previously failed with 401.
+
 ## 0.29.1 (2026-12-15)
 
 ### Fixed

@@ -2,11 +2,12 @@ import type { FastifyInstance } from 'fastify';
 import { getCollection } from '../../services/tmdb.js';
 import {
   createUserRequest,
+  getRequestQuota,
   requestCollectionMovie,
 } from '../../services/requestService.js';
 import { pluginEngine } from '../../plugins/engine.js';
 import { prisma } from '../../utils/prisma.js';
-import { getAppSettings } from '../../utils/appSettings.js';
+import { logEvent } from '../../utils/logEvent.js';
 
 /** Create-request paths — the hot path for a user asking for a movie/tv (one) and the bulk
  *  collection endpoint that fan-outs one request per movie in a TMDB collection. The heavy
@@ -14,15 +15,7 @@ import { getAppSettings } from '../../utils/appSettings.js';
  *  `createUserRequest` so plugins via `ctx.requests.create` hit the exact same pipeline. */
 export async function requestCreateRoutes(app: FastifyInstance) {
   // How many requests the signed-in user still has today (0 limit = unlimited).
-  app.get('/quota', async (request) => {
-    const user = request.user;
-    const quota = (await getAppSettings())?.requestQuotaPerDay ?? 0;
-    if (quota <= 0 || user.role === 'admin') return { limit: 0, used: 0, remaining: null };
-    const used = await prisma.mediaRequest.count({
-      where: { userId: user.id, createdAt: { gte: new Date(Date.now() - 86400_000) }, status: { notIn: ['declined', 'deleted'] } },
-    });
-    return { limit: quota, used, remaining: Math.max(0, quota - used) };
-  });
+  app.get('/quota', async (request) => getRequestQuota(request.user));
 
   app.post('/', {
     config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
@@ -94,19 +87,46 @@ export async function requestCreateRoutes(app: FastifyInstance) {
     const collection = await getCollection(collectionId);
     if (!collection?.parts?.length) return reply.status(404).send({ error: 'Collection not found' });
 
+    const actor = await prisma.user.findUnique({ where: { id: user.id }, select: { displayName: true, email: true } });
+    const username = actor?.displayName || actor?.email || 'User';
+    // Collection requests count against the same daily quota as single ones.
+    let remaining = (await getRequestQuota(user)).remaining;
+
     let requested = 0;
+    let failed = 0;
     let skipped = 0;
+    let quotaReached = false;
     for (const movie of collection.parts) {
-      const wasRequested = await requestCollectionMovie(movie.id, user);
-      if (wasRequested) requested++;
-      else skipped++;
+      if (remaining !== null && remaining <= 0) {
+        quotaReached = true;
+        skipped++;
+        continue;
+      }
+      let outcome: Awaited<ReturnType<typeof requestCollectionMovie>>;
+      try {
+        outcome = await requestCollectionMovie(movie.id, user, username);
+      } catch (err) {
+        logEvent('warn', 'Request', `Collection "${collection.name}": could not request TMDB ${movie.id}: ${err instanceof Error ? err.message : String(err)}`);
+        outcome = 'failed';
+      }
+      if (outcome === 'requested') {
+        requested++;
+        if (remaining !== null) remaining--;
+      } else if (outcome === 'failed') {
+        failed++;
+        if (remaining !== null) remaining--;
+      } else {
+        skipped++;
+      }
     }
 
     return reply.status(201).send({
       collection: collection.name,
       total: collection.parts.length,
       requested,
+      failed,
       skipped,
+      quotaReached,
     });
   });
 }
