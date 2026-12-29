@@ -21,6 +21,7 @@ import { useFeatures } from '@/context/FeaturesContext';
 import { MessageSquareWarning } from 'lucide-react';
 import { Cloud } from 'lucide-react';
 import api from '@/lib/api';
+import { resolveDigitalRelease } from '@/utils/digitalRelease';
 
 interface Props {
   onBrowseSeasons?: () => void;
@@ -83,6 +84,7 @@ export function MediaInfoColumn({
   // Radarr-flavoured "still searching" note.
   const dmmRequest = ((dbMedia?.requests ?? []) as { targetDmmServiceId?: number | null; status?: string; createdAt?: string }[])
     .find((r) => r?.targetDmmServiceId != null) ?? null;
+  const digital = type === 'movie' ? resolveDigitalRelease(media, dbMedia) : null;
 
   // A title Zurg found on its own has no Radarr/Sonarr row. Only offer to add it when those
   // apps actually exist, and only to an admin (adding is an admin action, not a request).
@@ -161,14 +163,12 @@ export function MediaInfoColumn({
         {/* Digital status pill, "Released" once the digital date has passed, "In Cinemas"
             while it's theatrically out but not yet digital, otherwise the upcoming date.
             Hidden when the digital date matches the theatrical date (same day stated twice). */}
-        {type === 'movie'
-          && !!((dbMedia?.digitalReleaseDate || media.digitalRelease) as string | null)
-          && (dbMedia?.digitalReleaseDate || media.digitalRelease) !== media.release_date && (
+        {type === 'movie' && digital && digital.date !== media.release_date && (
           <DigitalStatusPill
-            digitalDate={(dbMedia?.digitalReleaseDate || media.digitalRelease) as string}
+            digitalDate={digital.date}
             theatricalDate={media.release_date as string | undefined}
-            kind={(dbMedia?.digitalReleaseKind as string | undefined) ?? null}
-            region={(dbMedia?.digitalReleaseRegion as string | undefined) ?? null}
+            kind={digital.kind}
+            region={digital.region}
           />
         )}
 
@@ -402,9 +402,12 @@ function DigitalStatusPill({ digitalDate, theatricalDate, kind, region }: Readon
 }>) {
   const { t } = useTranslation();
   const { features } = useFeatures();
+  // Defensive: a malformed stored date hides the pill instead of printing "Invalid Date".
+  const parsedDigital = new Date(`${digitalDate}T00:00:00`);
+  if (Number.isNaN(parsedDigital.getTime())) return null;
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
-  const released = new Date(`${digitalDate}T00:00:00`) <= startOfToday;
+  const released = parsedDigital <= startOfToday;
   const inCinemas = !released && !!theatricalDate && new Date(`${theatricalDate}T00:00:00`) <= startOfToday;
 
   const pill = 'inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide px-3 py-1.5 rounded-full ring-1 ring-inset';
@@ -420,7 +423,7 @@ function DigitalStatusPill({ digitalDate, theatricalDate, kind, region }: Readon
     );
   }
 
-  const formatted = new Date(`${digitalDate}T00:00:00`).toLocaleDateString(undefined, {
+  const formatted = parsedDigital.toLocaleDateString(undefined, {
     year: 'numeric',
     month: 'short',
     day: 'numeric',

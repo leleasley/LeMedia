@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.29.3 (2026-12-29)
+
+### Fixed
+- **The digital release pill showed "Invalid Date" on a movie's first view.** The details endpoint
+  returns the inline digital release as an object `{ date, kind, region }`, but the info column
+  treated it as a date string when the movie had no stored row yet — `[object Object]T00:00:00`
+  formatted as "Invalid Date". Reopening worked only because the first view hydrates the date into
+  the database. It now reads the object's date, kind and region correctly, and a malformed stored
+  date hides the pill rather than printing "Invalid Date".
+
 ## 0.29.2 (2026-12-16)
 
 ### Fixed

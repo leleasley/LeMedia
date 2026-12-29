@@ -162,6 +162,8 @@ export interface TmdbMedia {
   digitalReleaseDate?: string | null;
   digitalReleaseKind?: string | null;
   digitalReleaseRegion?: string | null;
+  /** Inline digital release from the live TMDB details payload (object, not a date string). */
+  digitalRelease?: { date: string; kind?: 'digital' | 'physical' | string | null; region?: string | null } | string | null;
   /** Where a DB-backed row came from when it is not an *arr: "zurg" for Zurg-only titles. */
   source?: string | null;
   genre_ids?: number[];
